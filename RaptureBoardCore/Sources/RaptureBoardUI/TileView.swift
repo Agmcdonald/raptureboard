@@ -12,34 +12,9 @@ public struct TileView: View {
         self.size = size
     }
 
-    private var isBlank: Bool { glyph == " " }
-    private var cornerRadius: CGFloat { size.width * 0.10 }
-
     public var body: some View {
         ZStack {
-            // Tile body with a restrained top-lit sheen.
-            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            BoardPalette.tile.opacity(isBlank ? 0.82 : 1.0),
-                            BoardPalette.tile.opacity(isBlank ? 0.66 : 0.80),
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .strokeBorder(Color.black.opacity(0.45), lineWidth: 1)
-                )
-
-            if !isBlank {
-                Text(String(glyph))
-                    .font(.system(size: size.height * 0.68, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(BoardPalette.glyph)
-                    .minimumScaleFactor(0.5)
-            }
+            TileFace(glyph: glyph, size: size)
 
             // Hinge seam across the middle, with tiny side pins.
             Rectangle()
