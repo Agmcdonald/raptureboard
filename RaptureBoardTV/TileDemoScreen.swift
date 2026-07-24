@@ -46,12 +46,16 @@ struct TileDemoScreen: View {
         }
     }
 
-    /// Headless verification path: a visible A→F journey, then the stress run.
+    /// Hands-free viewing loop: slow, clearly separated single flips so the
+    /// flip speed is easy to watch and judge. Repeats until the view goes away.
     private func autoRun() async {
-        try? await Task.sleep(for: .seconds(1))
-        model.setTarget("F")
-        try? await Task.sleep(for: .seconds(2))
-        await stress()
+        let sequence: [Character] = ["F", "A", "R", "5", " ", "Z", "3", "A"]
+        var index = 0
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(1.5))
+            model.setTarget(sequence[index % sequence.count])
+            index += 1
+        }
     }
 
     /// 100 rapid target changes at hostile intervals; the tile must end
