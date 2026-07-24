@@ -27,5 +27,10 @@ let package = Package(
             dependencies: ["RaptureBoardCore"],
             swiftSettings: [.swiftLanguageMode(.v5), .enableUpcomingFeature("StrictConcurrency")]
         ),
+        .testTarget(
+            name: "RaptureBoardUITests",
+            dependencies: ["RaptureBoardUI"],
+            swiftSettings: [.swiftLanguageMode(.v5), .enableUpcomingFeature("StrictConcurrency")]
+        ),
     ]
 )
