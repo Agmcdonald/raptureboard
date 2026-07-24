@@ -4,7 +4,7 @@ import SwiftUI
 struct RaptureBoardTVApp: App {
     var body: some Scene {
         WindowGroup {
-            TVContentView()
+            BoardScreen()
         }
     }
 }

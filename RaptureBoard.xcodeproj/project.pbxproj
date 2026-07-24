@@ -9,6 +9,8 @@
 /* Begin PBXBuildFile section */
 		1A9ECFDC3012F83700C5CDBE /* RaptureBoardCore in Frameworks */ = {isa = PBXBuildFile; productRef = 1A9ECFDA3012F83700C5CDBE /* RaptureBoardCore */; };
 		1A9ECFDD3012F83700C5CDBE /* RaptureBoardCore in Frameworks */ = {isa = PBXBuildFile; productRef = 1A9ECFDB3012F83700C5CDBE /* RaptureBoardCore */; };
+		1A9ECFDE3012F83700C5CDBE /* RaptureBoardUI in Frameworks */ = {isa = PBXBuildFile; productRef = 1A9ECFE03012F83700C5CDBE /* RaptureBoardUI */; };
+		1A9ECFDF3012F83700C5CDBE /* RaptureBoardUI in Frameworks */ = {isa = PBXBuildFile; productRef = 1A9ECFE13012F83700C5CDBE /* RaptureBoardUI */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -64,6 +66,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				1A9ECFDC3012F83700C5CDBE /* RaptureBoardCore in Frameworks */,
+				1A9ECFDE3012F83700C5CDBE /* RaptureBoardUI in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -86,6 +89,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				1A9ECFDD3012F83700C5CDBE /* RaptureBoardCore in Frameworks */,
+				1A9ECFDF3012F83700C5CDBE /* RaptureBoardUI in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -135,6 +139,7 @@
 			name = RaptureBoard;
 			packageProductDependencies = (
 				1A9ECFDA3012F83700C5CDBE /* RaptureBoardCore */,
+				1A9ECFE03012F83700C5CDBE /* RaptureBoardUI */,
 			);
 			productName = RaptureBoard;
 			productReference = 1A9ECF973012F83500C5CDBE /* RaptureBoard.app */;
@@ -204,6 +209,7 @@
 			name = RaptureBoardTV;
 			packageProductDependencies = (
 				1A9ECFDB3012F83700C5CDBE /* RaptureBoardCore */,
+				1A9ECFE13012F83700C5CDBE /* RaptureBoardUI */,
 			);
 			productName = RaptureBoardTV;
 			productReference = 1A9ECFD13012F83700C5CDBE /* RaptureBoardTV.app */;
@@ -769,6 +775,14 @@
 		1A9ECFDB3012F83700C5CDBE /* RaptureBoardCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = RaptureBoardCore;
+		};
+		1A9ECFE03012F83700C5CDBE /* RaptureBoardUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = RaptureBoardUI;
+		};
+		1A9ECFE13012F83700C5CDBE /* RaptureBoardUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = RaptureBoardUI;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

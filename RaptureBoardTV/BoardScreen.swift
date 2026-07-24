@@ -1,0 +1,59 @@
+import RaptureBoardCore
+import RaptureBoardUI
+import SwiftUI
+import UIKit
+
+/// The full-screen ambient board. Almost no chrome: charcoal field, tile grid,
+/// and a remote-invoked status overlay (Play/Pause to open, Menu to close).
+struct BoardScreen: View {
+    @State private var model = BoardViewModel()
+    @State private var showOverlay = false
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some View {
+        ZStack {
+            BoardPalette.background.ignoresSafeArea()
+
+            // Sample screen-care luminance on a slow clock; the drift and dim
+            // are deliberately too subtle to notice moment to moment.
+            TimelineView(.periodic(from: .now, by: 15)) { context in
+                BoardGridView(cells: model.board.rows)
+                    .opacity(model.boardLuminance(at: context.date))
+            }
+            .padding(.horizontal, 48)
+            .padding(.vertical, 32)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(
+                model.board.accessibilityText.isEmpty
+                    ? "Empty board"
+                    : model.board.accessibilityText.replacingOccurrences(of: "\n", with: ", ")
+            )
+
+            if showOverlay {
+                TVSettingsOverlay(model: model) { showOverlay = false }
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeInOut(duration: 0.2), value: showOverlay)
+        .focusable(!showOverlay)
+        .onPlayPauseCommand { showOverlay.toggle() }
+        .onAppear {
+            // Keep the board awake while frontmost. We cannot override system
+            // sleep settings — that honesty is part of ADR-002.
+            UIApplication.shared.isIdleTimerDisabled = true
+            Task { await model.refresh() }
+        }
+        .onDisappear {
+            UIApplication.shared.isIdleTimerDisabled = false
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                Task { await model.refresh() }
+            }
+        }
+    }
+}
+
+#Preview {
+    BoardScreen()
+}

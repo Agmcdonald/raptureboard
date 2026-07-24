@@ -9,11 +9,17 @@ let package = Package(
         .macOS(.v14),
     ],
     products: [
-        .library(name: "RaptureBoardCore", targets: ["RaptureBoardCore"])
+        .library(name: "RaptureBoardCore", targets: ["RaptureBoardCore"]),
+        .library(name: "RaptureBoardUI", targets: ["RaptureBoardUI"]),
     ],
     targets: [
         .target(
             name: "RaptureBoardCore",
+            swiftSettings: [.swiftLanguageMode(.v5), .enableUpcomingFeature("StrictConcurrency")]
+        ),
+        .target(
+            name: "RaptureBoardUI",
+            dependencies: ["RaptureBoardCore"],
             swiftSettings: [.swiftLanguageMode(.v5), .enableUpcomingFeature("StrictConcurrency")]
         ),
         .testTarget(
