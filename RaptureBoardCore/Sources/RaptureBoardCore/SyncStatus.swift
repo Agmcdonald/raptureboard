@@ -1,0 +1,50 @@
+import Foundation
+
+/// High-level synchronization state shared by the iOS composer and the tvOS display.
+public enum SyncStatus: Equatable, Sendable {
+    case idle
+    case syncing
+    case synced(at: Date)
+    case failed(SyncError)
+}
+
+/// Explicit, user-explainable error states for CloudKit availability and sync.
+///
+/// The MVP requires the iPhone and Apple TV to be signed into the same Apple
+/// Account (see ADR-001). Each case maps to specific guidance shown in the UI.
+public enum SyncError: Error, Equatable, Sendable {
+    /// No iCloud account is signed in on this device.
+    case noAccount
+    /// iCloud is restricted (parental controls / MDM).
+    case restricted
+    /// iCloud could not determine account state; retry later.
+    case accountTemporarilyUnavailable
+    /// The network is unreachable.
+    case networkUnavailable
+    /// CloudKit itself is unavailable or throttling; retry with backoff.
+    case serviceUnavailable
+    /// The user's iCloud storage quota is exhausted.
+    case quotaExceeded
+    /// Anything not yet mapped explicitly.
+    case unknown(String)
+
+    /// Short, honest, user-facing description used by both platforms.
+    public var userGuidance: String {
+        switch self {
+        case .noAccount:
+            return "Sign in to iCloud in Settings. RaptureBoard syncs through your iCloud account."
+        case .restricted:
+            return "iCloud access is restricted on this device."
+        case .accountTemporarilyUnavailable:
+            return "iCloud isn't ready yet. Try again in a moment."
+        case .networkUnavailable:
+            return "No network connection. The board will sync when you're back online."
+        case .serviceUnavailable:
+            return "iCloud is temporarily unavailable. The board will retry."
+        case .quotaExceeded:
+            return "Your iCloud storage is full."
+        case .unknown(let detail):
+            return "Something went wrong syncing with iCloud: \(detail)"
+        }
+    }
+}
