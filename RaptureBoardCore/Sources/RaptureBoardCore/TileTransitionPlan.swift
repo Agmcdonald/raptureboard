@@ -5,7 +5,8 @@ import Foundation
 public struct TileTransitionPlan: Equatable, Sendable {
     /// Design-locked motion range (Design/DESIGN.md): 90–140 ms per step.
     public static let stepDurationRange: ClosedRange<TimeInterval> = 0.090...0.140
-    public static let defaultStepDuration: TimeInterval = 0.110
+    /// Tuned from 110 ms after review — 25% slower so each flip reads clearly.
+    public static let defaultStepDuration: TimeInterval = 0.138
 
     /// Glyphs flipped through, destination last. Empty means nothing to do.
     public let steps: [Character]

@@ -36,7 +36,8 @@ both platforms.
 
 ## Motion (Milestones 3–4 starting values)
 
-- **90–140 ms per character-wheel step** (tune on hardware).
+- **90–140 ms per character-wheel step** (tune on hardware). Current default:
+  **138 ms** — tuned up from 110 ms on 2026-07-24 review (flips read too fast).
 - **20–35 ms stagger between tile groups**, with a strict concurrency cap.
 - **Impact sound at the flap midpoint** — when the top flap strikes the bottom —
   not at transition start (Milestone 5 hooks onto this callback).
