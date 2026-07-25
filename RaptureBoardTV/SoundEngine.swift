@@ -33,9 +33,6 @@ final class SoundEngine {
     private var nextVoice = 0
     private var activeVoices = 0
     private var impactCount = 0
-    /// True while a dense transition is voiced by the bed, so individual
-    /// impacts stay silent instead of doubling up.
-    private var perStepSuppressed = false
     private var isPrepared = false
 
     /// TV-local preference; the board still animates when sound is off.
@@ -131,14 +128,12 @@ final class SoundEngine {
 
     // MARK: - Events
 
-    /// A transition is starting. Chooses per-step clicks or the dense bed.
+    /// A transition is starting. Dense changes get the bed *underneath* the
+    /// clicks; clicks themselves always keep playing so the audio ends when the
+    /// tiles do, however long the reel takes.
     func transitionStarted(changedTiles: Int) {
         guard isEnabled, isPrepared else { return }
-        switch policy.voicing(changedTiles: changedTiles) {
-        case .perStep:
-            perStepSuppressed = false
-        case .transitionBed:
-            perStepSuppressed = true
+        if policy.voicing(changedTiles: changedTiles).playsBed {
             playBed()
         }
     }
@@ -146,7 +141,7 @@ final class SoundEngine {
     /// One flap struck. Called at the animation's midpoint, so the click lands
     /// with the visual impact rather than at the start of the transition.
     func impact() {
-        guard isEnabled, isPrepared, !perStepSuppressed else { return }
+        guard isEnabled, isPrepared else { return }
         guard !clickBuffers.isEmpty, !voices.isEmpty else { return }
         guard policy.canStartVoice(active: activeVoices) else { return }
 
@@ -170,6 +165,11 @@ final class SoundEngine {
 
     private func playBed() {
         guard let bedBuffer else { return }
+        // The bed is texture under the clicks, not a voice competing with
+        // them, so it sits well back. A dense change is loudest at its start
+        // and thins out as tiles settle, which is roughly what a single
+        // unlooped pass sounds like.
+        bedPlayer.volume = 0.5
         bedPlayer.stop()
         bedPlayer.scheduleBuffer(bedBuffer, at: nil, options: .interrupts)
         bedPlayer.play()

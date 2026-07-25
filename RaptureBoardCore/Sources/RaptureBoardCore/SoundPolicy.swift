@@ -10,12 +10,19 @@ import Foundation
 public struct SoundPolicy: Equatable, Sendable {
 
     /// How a transition should be voiced.
-    public enum Voicing: Equatable, Sendable {
-        /// Play an individual click per flap step.
-        case perStep
-        /// Play one dense bed for the whole transition; individual steps stay
-        /// silent so 132 tiles don't pile up into noise.
-        case transitionBed
+    ///
+    /// Clicks are always on: each one is fired by a real flap impact, so the
+    /// audio necessarily lasts exactly as long as the tiles keep moving. A
+    /// transition can run anywhere from a fraction of a second to nearly eight
+    /// (a tile may reel most of the way around the wheel), which no
+    /// fixed-length recording can track — so the bed only ever *layers under*
+    /// clicks to add body on dense changes. It must never replace them.
+    public struct Voicing: Equatable, Sendable {
+        /// Per-flap clicks. Always true; kept explicit so the guarantee is
+        /// visible and testable rather than implied.
+        public let playsClicks: Bool
+        /// Whether the dense-board bed layers underneath.
+        public let playsBed: Bool
     }
 
     /// One click's parameters.
@@ -58,7 +65,7 @@ public struct SoundPolicy: Equatable, Sendable {
     /// Whether a transition touching `changedTiles` tiles is voiced per-step or
     /// as one bed.
     public func voicing(changedTiles: Int) -> Voicing {
-        changedTiles >= bedThreshold ? .transitionBed : .perStep
+        Voicing(playsClicks: true, playsBed: changedTiles >= bedThreshold)
     }
 
     /// Deterministic per-strike variation. `step` is a monotonically

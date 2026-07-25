@@ -8,24 +8,35 @@ struct SoundPolicyTests {
 
     // MARK: Voicing
 
-    @Test func smallChangeUsesPerStepClicks() {
-        #expect(policy.voicing(changedTiles: 1) == .perStep)
-        #expect(policy.voicing(changedTiles: 20) == .perStep)
+    /// The regression that matters: per-step clicks are what make audio last
+    /// exactly as long as the tiles keep flipping, because each click is fired
+    /// by a real flap impact. A fixed-length bed cannot track a transition
+    /// whose duration varies from under a second to nearly eight, so the bed
+    /// may only ever *layer under* clicks — never replace them.
+    @Test func clicksAlwaysPlayAtEveryDensity() {
+        for tiles in 0...132 {
+            #expect(policy.voicing(changedTiles: tiles).playsClicks)
+        }
     }
 
-    @Test func denseChangeUsesTransitionBed() {
-        #expect(policy.voicing(changedTiles: 132) == .transitionBed)
-        #expect(policy.voicing(changedTiles: policy.bedThreshold) == .transitionBed)
+    @Test func sparseChangeUsesClicksAlone() {
+        #expect(!policy.voicing(changedTiles: 1).playsBed)
+        #expect(!policy.voicing(changedTiles: 20).playsBed)
+    }
+
+    @Test func denseChangeAddsTransitionBed() {
+        #expect(policy.voicing(changedTiles: 132).playsBed)
+        #expect(policy.voicing(changedTiles: policy.bedThreshold).playsBed)
     }
 
     @Test func thresholdBoundaryIsExact() {
-        #expect(policy.voicing(changedTiles: policy.bedThreshold - 1) == .perStep)
-        #expect(policy.voicing(changedTiles: policy.bedThreshold) == .transitionBed)
+        #expect(!policy.voicing(changedTiles: policy.bedThreshold - 1).playsBed)
+        #expect(policy.voicing(changedTiles: policy.bedThreshold).playsBed)
     }
 
-    @Test func noChangeStillReportsPerStep() {
+    @Test func noChangeAddsNoBed() {
         // Zero changed tiles means nothing plays; caller checks the count.
-        #expect(policy.voicing(changedTiles: 0) == .perStep)
+        #expect(!policy.voicing(changedTiles: 0).playsBed)
     }
 
     // MARK: Polyphony cap
