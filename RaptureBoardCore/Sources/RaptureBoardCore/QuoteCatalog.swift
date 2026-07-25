@@ -2,6 +2,17 @@ import Foundation
 
 public enum QuoteCategory: String, Codable, CaseIterable, Sendable {
     case books, movies, tv, people, proverbs
+
+    /// Presentation name. `capitalized` would render "tv" as "Tv".
+    public var displayName: String {
+        switch self {
+        case .books: return "Books"
+        case .movies: return "Movies"
+        case .tv: return "TV"
+        case .people: return "People"
+        case .proverbs: return "Proverbs"
+        }
+    }
 }
 
 /// When a quote is in season. A tag with only a month covers that whole month

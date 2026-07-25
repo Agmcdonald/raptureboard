@@ -49,9 +49,9 @@ final class BoardViewModel {
     private(set) var accessibilityText = ""
     private var hasShownFirstBoard = false
 
-    private var formatOptions: BoardFormatter.Options {
-        .init(horizontalAlignment: .center, verticalAlignment: .middle)
-    }
+    /// Shared with the iPhone composer's preview so the two can never disagree
+    /// about layout (Milestone 8 definition of done).
+    private var formatOptions: BoardFormatter.Options { .message }
 
     var statusLine: String {
         if let syncError { return syncError.userGuidance }

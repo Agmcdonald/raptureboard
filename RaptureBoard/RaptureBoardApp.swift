@@ -11,7 +11,10 @@ import SwiftUI
 struct RaptureBoardApp: App {
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            MessageComposerView()
+                // The board is a dark object; the composer matches it rather
+                // than flipping to light and back.
+                .preferredColorScheme(.dark)
         }
     }
 }
