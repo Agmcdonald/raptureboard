@@ -11,15 +11,13 @@ import SwiftUI
 @MainActor
 final class BoardViewModel {
 
-    /// Placeholder shown before any message has ever arrived (Milestone 7
-    /// replaces this with the ambient quote catalog).
-    static let welcomeText = """
-    THE FUTURE BELONGS TO \
-    THOSE WHO BELIEVE IN THE BEAUTY OF THEIR DREAMS
-    \n- ELEANOR ROOSEVELT
-    """
+    /// Last resort only: shown if the bundled quote catalog is unreadable, so
+    /// the board still says something rather than sitting blank.
+    static let fallbackText = "RAPTUREBOARD"
 
     private let formatter = BoardFormatter()
+    let ambient = AmbientModeController()
+    private var rotationTask: Task<Void, Never>?
     private let spike = FeasibilitySpikeClient()
     private let cache: BoardCache
     let screenCare = ScreenCarePolicy.standard
@@ -102,13 +100,41 @@ final class BoardViewModel {
             revision = cached.revision
             isShowingCachedBoard = true
         } else {
-            // No cache, or one this build can't read: show the default board.
-            // This animates, because on a genuine first run the flip *is* the
-            // introduction.
-            let welcome = formatter.format(Self.welcomeText, options: formatOptions)
-            coordinator.apply(welcome)
-            accessibilityText = welcome.accessibilityText
+            // Fresh install: an ambient quote appears at once, so the TV is
+            // alive out of the box with no iPhone paired. This one animates,
+            // because on a genuine first run the flip *is* the introduction.
+            let first = ambient.firstQuote()
+            let board = formatter.format(first?.boardText ?? Self.fallbackText, options: formatOptions)
+            coordinator.apply(board)
+            accessibilityText = board.accessibilityText
         }
+        lastContentChange = Date()
+        startRotation()
+    }
+
+    /// Ambient rotation ticks often and cheaply; the policy decides whether
+    /// anything actually happens, so a tick during a transition or a pinned
+    /// message simply defers.
+    private func startRotation() {
+        rotationTask?.cancel()
+        rotationTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(5))
+                guard let self else { return }
+                if let quote = self.ambient.rotationDue(isTransitionInFlight: self.coordinator.isAnimating) {
+                    self.showAmbient(quote)
+                }
+            }
+        }
+    }
+
+    private func showAmbient(_ quote: Quote) {
+        let board = formatter.format(quote.boardText, options: formatOptions)
+        guard board.flatCells != coordinator.currentCells else { return }
+        revision += 1
+        coordinator.apply(board)
+        accessibilityText = board.accessibilityText
+        isShowingCachedBoard = false
         lastContentChange = Date()
     }
 
@@ -131,10 +157,14 @@ final class BoardViewModel {
         }
     }
 
+    /// A message the user sent. This pins the board — ambient rotation will not
+    /// take it back until the pin expires or the user clears it.
     private func show(_ text: String) {
         let formatted = formatter.format(text, options: formatOptions)
         // Identical content is not news: don't animate, don't re-sound, and
-        // don't disturb the screen-care idle clock.
+        // don't disturb the screen-care idle clock. Still refresh the pin, so
+        // resending the same message renews its hold on the board.
+        ambient.pinUserMessage()
         guard formatted.flatCells != coordinator.currentCells else { return }
         revision += 1
         coordinator.apply(formatted)

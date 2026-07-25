@@ -1,0 +1,106 @@
+import Foundation
+import RaptureBoardCore
+
+/// Gives the board a life of its own. When no user message is pinned, this
+/// rotates a curated quote on a user-set interval — which is also what makes
+/// the tvOS app fully demonstrable with no iPhone paired.
+///
+/// All the decisions live in `AmbientPolicy` and `QuoteScheduler` (pure and
+/// unit-tested); this type owns only the clock and the mutable state.
+@Observable
+@MainActor
+final class AmbientModeController {
+
+    private let catalog: QuoteCatalog?
+    private var scheduler: QuoteScheduler
+    private var lastRotation: Date
+
+    /// When the current user message arrived; nil while showing ambient content.
+    private(set) var pinnedAt: Date?
+    private(set) var currentQuote: Quote?
+
+    var policy: AmbientPolicy
+    var categories: Set<QuoteCategory>
+    var pinBehavior: PinBehavior
+
+    init(
+        policy: AmbientPolicy = .standard,
+        categories: Set<QuoteCategory> = Set(QuoteCategory.allCases),
+        pinBehavior: PinBehavior = .forever,
+        now: Date = Date()
+    ) {
+        // A missing or unreadable catalog must not take the board down; the
+        // app simply has nothing ambient to show.
+        self.catalog = try? QuoteCatalog.bundled()
+
+        var policy = policy
+        #if DEBUG
+        // Rotation is 15 minutes by default, which no one can sit through while
+        // testing. Env AMBIENT_ROTATION_SECONDS shortens it.
+        if let raw = ProcessInfo.processInfo.environment["AMBIENT_ROTATION_SECONDS"],
+           let seconds = Double(raw), seconds > 0 {
+            policy.rotationInterval = seconds
+        }
+        #endif
+        self.policy = policy
+        self.categories = categories
+        self.pinBehavior = pinBehavior
+        self.lastRotation = now
+        // Seed from the launch time so two TVs in one house don't march in
+        // lockstep, while a single run stays reproducible.
+        self.scheduler = QuoteScheduler(seed: UInt64(bitPattern: Int64(now.timeIntervalSince1970)))
+    }
+
+    var isCatalogAvailable: Bool { catalog != nil }
+
+    var quoteCount: Int { catalog?.entries.count ?? 0 }
+
+    /// Pool for right now: seasonal pools open and close by the local date.
+    func availableQuotes(now: Date = Date()) -> [Quote] {
+        catalog?.eligible(on: now, categories: categories) ?? []
+    }
+
+    /// Pick a quote immediately, ignoring the rotation clock. Used at launch so
+    /// a fresh install has something to show at once.
+    func firstQuote(now: Date = Date()) -> Quote? {
+        let quote = scheduler.next(from: availableQuotes(now: now))
+        if quote != nil {
+            currentQuote = quote
+            lastRotation = now
+        }
+        return quote
+    }
+
+    /// The next quote if it is time to rotate, otherwise nil.
+    /// Returns nil while a message is pinned or tiles are still moving.
+    func rotationDue(now: Date = Date(), isTransitionInFlight: Bool) -> Quote? {
+        guard policy.shouldRotate(
+            pinnedAt: pinnedAt,
+            behavior: pinBehavior,
+            lastRotation: lastRotation,
+            now: now,
+            isTransitionInFlight: isTransitionInFlight
+        ) else { return nil }
+
+        guard let quote = scheduler.next(from: availableQuotes(now: now)) else { return nil }
+        // A pin that has expired is done; ambient owns the board again.
+        pinnedAt = nil
+        currentQuote = quote
+        lastRotation = now
+        return quote
+    }
+
+    /// A user message took the board.
+    func pinUserMessage(at date: Date = Date()) {
+        pinnedAt = date
+        currentQuote = nil
+        lastRotation = date
+    }
+
+    /// The user cleared their message; ambient rotation may resume at once.
+    func clearPin(now: Date = Date()) {
+        pinnedAt = nil
+        // Backdate so the next tick rotates rather than waiting a full interval.
+        lastRotation = now.addingTimeInterval(-policy.rotationInterval)
+    }
+}

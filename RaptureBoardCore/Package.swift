@@ -15,6 +15,10 @@ let package = Package(
     targets: [
         .target(
             name: "RaptureBoardCore",
+            // The quote catalog ships with the shared module, so the package's
+            // own tests validate the exact file the apps load. A quote that
+            // cannot render is a build failure, not a TV surprise.
+            resources: [.process("Resources")],
             swiftSettings: [.swiftLanguageMode(.v5), .enableUpcomingFeature("StrictConcurrency")]
         ),
         .target(
