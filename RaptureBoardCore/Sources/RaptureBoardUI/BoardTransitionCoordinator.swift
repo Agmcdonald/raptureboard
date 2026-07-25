@@ -37,7 +37,7 @@ public final class BoardTransitionCoordinator {
 
     /// The last applied target — what the tiles are heading toward, so chained
     /// applies diff against intent, not against mid-flight visuals.
-    private var currentCells: [Character]
+    public private(set) var currentCells: [Character]
     private var scheduleTask: Task<Void, Never>?
     private var activeCount = 0
 

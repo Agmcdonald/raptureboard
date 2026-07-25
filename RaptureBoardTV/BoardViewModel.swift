@@ -21,9 +21,17 @@ final class BoardViewModel {
 
     private let formatter = BoardFormatter()
     private let spike = FeasibilitySpikeClient()
+    private let cache: BoardCache
     let screenCare = ScreenCarePolicy.standard
     let coordinator = BoardTransitionCoordinator()
     private let sound = SoundEngine()
+
+    /// Client revision of what's on screen. Milestone 9 replaces this with the
+    /// server-backed revision; until then it only has to increase locally.
+    private var revision: Int64 = 0
+    /// True when the board on screen came from cache rather than the network,
+    /// so the status line stays honest about what the viewer is looking at.
+    private(set) var isShowingCachedBoard = false
 
     /// TV-local sound preference (the guide keeps this device-side rather than
     /// syncing it, since which room is noisy is a per-TV concern).
@@ -49,13 +57,16 @@ final class BoardViewModel {
 
     var statusLine: String {
         if let syncError { return syncError.userGuidance }
-        guard let lastUpdated else { return "Showing the welcome board" }
-        return "Updated \(lastUpdated.formatted(date: .omitted, time: .shortened))"
+        if let lastUpdated {
+            return "Updated \(lastUpdated.formatted(date: .omitted, time: .shortened))"
+        }
+        return isShowingCachedBoard ? "Showing the last saved board" : "Showing the welcome board"
     }
 
     var isConnected: Bool { syncError == nil && lastUpdated != nil }
 
-    init() {
+    init(cache: BoardCache = BoardCache()) {
+        self.cache = cache
         let stored = UserDefaults.standard.object(forKey: "soundEnabled") as? Bool
         soundEnabled = stored ?? true
         sound.isEnabled = soundEnabled
@@ -68,18 +79,36 @@ final class BoardViewModel {
         coordinator.onImpact = { [sound] in
             sound.impact()
         }
+        // Persist only once the board has settled, so the cache always holds a
+        // state the board actually finished rendering.
+        coordinator.onComplete = { [weak self] in
+            self?.persistCurrentBoard()
+        }
     }
 
-    /// Reveal the first board on launch. The welcome text animates in from
-    /// blank (a full-board flip) so first launch is alive; later, cache-first
-    /// startup (Milestone 6) will snap instead of replaying.
+    /// Cache-first startup. A cached board is *snapped* into place rather than
+    /// animated: replaying a full flip on every launch would be theatre, not
+    /// restoration, and would fire a burst of audio for content the viewer was
+    /// already looking at. CloudKit is still authoritative — `refresh()` runs
+    /// straight after and animates only if what it finds differs.
     func start() {
         guard !hasShownFirstBoard else { return }
         hasShownFirstBoard = true
         sound.prepare()
-        let welcome = formatter.format(Self.welcomeText, options: formatOptions)
-        coordinator.apply(welcome)
-        accessibilityText = welcome.accessibilityText
+
+        if let cached = cache.load(), let cells = cached.cells() {
+            coordinator.setImmediately(cells)
+            accessibilityText = BoardConfiguration.standard.readableText(from: cells)
+            revision = cached.revision
+            isShowingCachedBoard = true
+        } else {
+            // No cache, or one this build can't read: show the default board.
+            // This animates, because on a genuine first run the flip *is* the
+            // introduction.
+            let welcome = formatter.format(Self.welcomeText, options: formatOptions)
+            coordinator.apply(welcome)
+            accessibilityText = welcome.accessibilityText
+        }
         lastContentChange = Date()
     }
 
@@ -104,9 +133,27 @@ final class BoardViewModel {
 
     private func show(_ text: String) {
         let formatted = formatter.format(text, options: formatOptions)
+        // Identical content is not news: don't animate, don't re-sound, and
+        // don't disturb the screen-care idle clock.
+        guard formatted.flatCells != coordinator.currentCells else { return }
+        revision += 1
         coordinator.apply(formatted)
         accessibilityText = formatted.accessibilityText
+        isShowingCachedBoard = false
         lastContentChange = Date()
+    }
+
+    /// Writes what is currently on screen. Called on transition completion, so
+    /// a relaunch restores the settled board rather than a mid-flip state.
+    private func persistCurrentBoard() {
+        let state = CachedBoardState(
+            content: String(coordinator.currentCells),
+            revision: revision,
+            updatedAt: Date()
+        )
+        // The cache is an optimisation; tvOS may purge it at any time and a
+        // failed write must never surface to the viewer.
+        try? cache.save(state)
     }
 
     /// Audio follows the app's lifecycle: released when backgrounded, restarted
