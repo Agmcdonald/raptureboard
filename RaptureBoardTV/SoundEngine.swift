@@ -1,0 +1,177 @@
+import AVFoundation
+import Foundation
+import RaptureBoardCore
+
+/// Plays the board's mechanical audio. All *decisions* live in
+/// `SoundPolicy` (pure, unit-tested); this type is only the AVAudioEngine
+/// plumbing that obeys them.
+///
+/// Design notes:
+///  * Buffers are decoded once at startup and reused. Creating an
+///    `AVAudioPlayer` per click would allocate and hit the filesystem 132
+///    times a transition.
+///  * A fixed voice pool with a polyphony cap keeps a full-board transition
+///    from turning into a machine-gun of clipping clicks.
+///  * When a transition changes many tiles at once, one recorded dense bed
+///    replaces the per-step clicks entirely — cheaper and more convincing
+///    than stacking a hundred one-shots.
+@MainActor
+final class SoundEngine {
+
+    private struct Voice {
+        let player: AVAudioPlayerNode
+        let varispeed: AVAudioUnitVarispeed
+    }
+
+    private let engine = AVAudioEngine()
+    private let policy: SoundPolicy
+    private var voices: [Voice] = []
+    private var clickBuffers: [AVAudioPCMBuffer] = []
+    private var bedBuffer: AVAudioPCMBuffer?
+    private var bedPlayer = AVAudioPlayerNode()
+
+    private var nextVoice = 0
+    private var activeVoices = 0
+    private var impactCount = 0
+    /// True while a dense transition is voiced by the bed, so individual
+    /// impacts stay silent instead of doubling up.
+    private var perStepSuppressed = false
+    private var isPrepared = false
+
+    /// TV-local preference; the board still animates when sound is off.
+    var isEnabled = true
+
+    init(policy: SoundPolicy = .standard) {
+        self.policy = policy
+    }
+
+    // MARK: - Lifecycle
+
+    /// Decode assets and build the audio graph. Safe to call more than once.
+    func prepare() {
+        guard !isPrepared else { return }
+        configureSession()
+
+        clickBuffers = (1...5).compactMap { loadBuffer(named: "flap_\($0)") }
+        bedBuffer = loadBuffer(named: "board_transition_bed")
+
+        guard let format = clickBuffers.first?.format else {
+            // No audio assets in the bundle: run silent rather than crash.
+            return
+        }
+
+        for _ in 0..<policy.maxVoices {
+            let player = AVAudioPlayerNode()
+            let varispeed = AVAudioUnitVarispeed()
+            engine.attach(player)
+            engine.attach(varispeed)
+            engine.connect(player, to: varispeed, format: format)
+            engine.connect(varispeed, to: engine.mainMixerNode, format: format)
+            voices.append(Voice(player: player, varispeed: varispeed))
+        }
+
+        engine.attach(bedPlayer)
+        engine.connect(bedPlayer, to: engine.mainMixerNode, format: bedBuffer?.format ?? format)
+
+        do {
+            engine.prepare()
+            try engine.start()
+            voices.forEach { $0.player.play() }
+            bedPlayer.play()
+            isPrepared = true
+        } catch {
+            // Audio is a nicety; never take the board down with it.
+            isPrepared = false
+        }
+    }
+
+    func stop() {
+        guard isPrepared else { return }
+        engine.stop()
+        isPrepared = false
+    }
+
+    /// Restart after a lifecycle interruption (foregrounding, audio session
+    /// taken by another app).
+    func resumeAfterInterruption() {
+        guard isPrepared, !engine.isRunning else { return }
+        try? engine.start()
+    }
+
+    private func configureSession() {
+        #if !os(macOS)
+        // .ambient: the board never interrupts the user's own music, and it
+        // honours system silencing.
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.ambient, mode: .default, options: [.mixWithOthers])
+        try? session.setActive(true)
+        #endif
+    }
+
+    private func loadBuffer(named name: String) -> AVAudioPCMBuffer? {
+        // Synchronized-group resources land at the bundle root, but tolerate a
+        // subdirectory in case the build phase preserves the folder.
+        let url = Bundle.main.url(forResource: name, withExtension: "wav")
+            ?? Bundle.main.url(forResource: name, withExtension: "wav", subdirectory: "AudioAssets")
+        guard
+            let url,
+            let file = try? AVAudioFile(forReading: url),
+            let buffer = AVAudioPCMBuffer(
+                pcmFormat: file.processingFormat,
+                frameCapacity: AVAudioFrameCount(file.length)
+            )
+        else { return nil }
+        do {
+            try file.read(into: buffer)
+            return buffer
+        } catch {
+            return nil
+        }
+    }
+
+    // MARK: - Events
+
+    /// A transition is starting. Chooses per-step clicks or the dense bed.
+    func transitionStarted(changedTiles: Int) {
+        guard isEnabled, isPrepared else { return }
+        switch policy.voicing(changedTiles: changedTiles) {
+        case .perStep:
+            perStepSuppressed = false
+        case .transitionBed:
+            perStepSuppressed = true
+            playBed()
+        }
+    }
+
+    /// One flap struck. Called at the animation's midpoint, so the click lands
+    /// with the visual impact rather than at the start of the transition.
+    func impact() {
+        guard isEnabled, isPrepared, !perStepSuppressed else { return }
+        guard !clickBuffers.isEmpty, !voices.isEmpty else { return }
+        guard policy.canStartVoice(active: activeVoices) else { return }
+
+        let strike = policy.strike(step: impactCount)
+        impactCount &+= 1
+
+        let voice = voices[nextVoice % voices.count]
+        nextVoice = (nextVoice + 1) % voices.count
+        let buffer = clickBuffers[min(strike.sampleIndex, clickBuffers.count - 1)]
+
+        voice.varispeed.rate = strike.rate
+        voice.player.volume = strike.gain
+
+        activeVoices += 1
+        voice.player.scheduleBuffer(buffer, at: nil, options: .interrupts) { [weak self] in
+            Task { @MainActor in
+                self?.activeVoices = max(0, (self?.activeVoices ?? 1) - 1)
+            }
+        }
+    }
+
+    private func playBed() {
+        guard let bedBuffer else { return }
+        bedPlayer.stop()
+        bedPlayer.scheduleBuffer(bedBuffer, at: nil, options: .interrupts)
+        bedPlayer.play()
+    }
+}

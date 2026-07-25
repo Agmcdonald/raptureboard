@@ -27,6 +27,14 @@ public final class BoardTransitionCoordinator {
     /// applied target (Milestone 6/9 hook for persistence and status updates).
     public var onComplete: (@MainActor () -> Void)?
 
+    /// Fired when a transition begins, carrying how many tiles will change so
+    /// the sound engine can choose per-step clicks or one dense bed.
+    public var onTransitionStart: (@MainActor (Int) -> Void)?
+
+    /// Fired at each flap step's mechanical impact — the moment the flap
+    /// strikes, not when the transition starts. This is the audio trigger.
+    public var onImpact: (@MainActor () -> Void)?
+
     /// The last applied target — what the tiles are heading toward, so chained
     /// applies diff against intent, not against mid-flight visuals.
     private var currentCells: [Character]
@@ -41,14 +49,21 @@ public final class BoardTransitionCoordinator {
         wave: BoardTransition.Wave = .leftToRight
     ) {
         self.configuration = configuration
-        self.tiles = (0..<configuration.cellCount).map { _ in
+        let tiles = (0..<configuration.cellCount).map { _ in
             FlipTileModel(glyph: " ", stepDuration: stepDuration)
         }
+        self.tiles = tiles
         self.currentCells = Array(repeating: " ", count: configuration.cellCount)
         self.stagger = stagger
         self.groupSize = configuration.columns
         self.maxConcurrent = maxConcurrent
         self.wave = wave
+
+        // Every tile's mechanical impact routes through one board-level event,
+        // so the sound engine sees a single ordered stream of strikes.
+        for tile in tiles {
+            tile.onImpact = { [weak self] in self?.onImpact?() }
+        }
     }
 
     /// True while a transition is in flight.
@@ -90,6 +105,7 @@ public final class BoardTransitionCoordinator {
             onComplete?()
             return
         }
+        onTransitionStart?(transition.changedCount)
         scheduleTask = Task { [weak self] in
             await self?.run(transition)
         }

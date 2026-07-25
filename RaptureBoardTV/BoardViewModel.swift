@@ -23,6 +23,16 @@ final class BoardViewModel {
     private let spike = FeasibilitySpikeClient()
     let screenCare = ScreenCarePolicy.standard
     let coordinator = BoardTransitionCoordinator()
+    private let sound = SoundEngine()
+
+    /// TV-local sound preference (the guide keeps this device-side rather than
+    /// syncing it, since which room is noisy is a per-TV concern).
+    var soundEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(soundEnabled, forKey: "soundEnabled")
+            sound.isEnabled = soundEnabled
+        }
+    }
 
     private(set) var lastContentChange = Date()
     private(set) var lastUpdated: Date?
@@ -45,12 +55,28 @@ final class BoardViewModel {
 
     var isConnected: Bool { syncError == nil && lastUpdated != nil }
 
+    init() {
+        let stored = UserDefaults.standard.object(forKey: "soundEnabled") as? Bool
+        soundEnabled = stored ?? true
+        sound.isEnabled = soundEnabled
+
+        // Route board events into the sound engine: the transition picks the
+        // voicing, each flap's midpoint impact fires a click.
+        coordinator.onTransitionStart = { [sound] changed in
+            sound.transitionStarted(changedTiles: changed)
+        }
+        coordinator.onImpact = { [sound] in
+            sound.impact()
+        }
+    }
+
     /// Reveal the first board on launch. The welcome text animates in from
     /// blank (a full-board flip) so first launch is alive; later, cache-first
     /// startup (Milestone 6) will snap instead of replaying.
     func start() {
         guard !hasShownFirstBoard else { return }
         hasShownFirstBoard = true
+        sound.prepare()
         let welcome = formatter.format(Self.welcomeText, options: formatOptions)
         coordinator.apply(welcome)
         accessibilityText = welcome.accessibilityText
@@ -81,6 +107,16 @@ final class BoardViewModel {
         coordinator.apply(formatted)
         accessibilityText = formatted.accessibilityText
         lastContentChange = Date()
+    }
+
+    /// Audio follows the app's lifecycle: released when backgrounded, restarted
+    /// when the board returns to the foreground.
+    func handleScenePhaseActive() {
+        sound.resumeAfterInterruption()
+    }
+
+    func handleScenePhaseBackground() {
+        sound.stop()
     }
 
     /// Whole-board luminance for burn-in mitigation (ADR-002).

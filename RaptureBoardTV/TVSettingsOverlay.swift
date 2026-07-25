@@ -5,10 +5,8 @@ import SwiftUI
 /// Compact, remote-friendly status card: iCloud state, last update, sound
 /// toggle, refresh. The only interface chrome the TV ever shows.
 struct TVSettingsOverlay: View {
-    let model: BoardViewModel
+    @Bindable var model: BoardViewModel
     let dismiss: () -> Void
-
-    @AppStorage("soundEnabled") private var soundEnabled = true
 
     var body: some View {
         ZStack(alignment: .trailing) {
@@ -33,8 +31,11 @@ struct TVSettingsOverlay: View {
                     }
                 }
 
-                Toggle(isOn: $soundEnabled) {
-                    Label("Sound", systemImage: soundEnabled ? "speaker.wave.2" : "speaker.slash")
+                Toggle(isOn: $model.soundEnabled) {
+                    Label(
+                        "Sound",
+                        systemImage: model.soundEnabled ? "speaker.wave.2" : "speaker.slash"
+                    )
                 }
 
                 Button {

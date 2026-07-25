@@ -47,8 +47,14 @@ struct BoardScreen: View {
             UIApplication.shared.isIdleTimerDisabled = false
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active {
+            switch phase {
+            case .active:
+                model.handleScenePhaseActive()
                 Task { await model.refresh() }
+            case .background:
+                model.handleScenePhaseBackground()
+            default:
+                break
             }
         }
     }
