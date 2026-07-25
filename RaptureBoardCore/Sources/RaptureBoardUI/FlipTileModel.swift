@@ -51,6 +51,20 @@ public final class FlipTileModel {
 
     public var halfStepDuration: TimeInterval { stepDuration / 2 }
 
+    /// Snap straight to a glyph with no animation — for cache-first startup
+    /// (Milestone 6) and resets, where replaying flips would be wrong.
+    public func setImmediately(_ glyph: Character) {
+        let destination = wheel.glyphs.contains(glyph) ? glyph : " "
+        journey?.cancel()
+        journey = nil
+        settled = destination
+        target = destination
+        incoming = nil
+        phase = .idle
+        topFlapAngle = 0
+        bottomFlapAngle = 90
+    }
+
     public func setTarget(_ glyph: Character) {
         let destination = wheel.glyphs.contains(glyph) ? glyph : " "
         guard destination != target || settled != target else {

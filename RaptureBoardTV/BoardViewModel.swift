@@ -1,10 +1,12 @@
 import Foundation
 import RaptureBoardCore
+import RaptureBoardUI
 import SwiftUI
 
-/// Drives the tvOS board: what the tiles show, iCloud status for the overlay,
-/// and screen-care (dim/drift) state. CloudKit content currently comes from
-/// the Milestone 0 spike record; Milestone 9 swaps in the real board record.
+/// Drives the tvOS board: routes messages into the transition coordinator,
+/// tracks iCloud status for the overlay, and drives screen-care (dim/drift)
+/// state. CloudKit content currently comes from the Milestone 0 spike record;
+/// Milestone 9 swaps in the real board record.
 @Observable
 @MainActor
 final class BoardViewModel {
@@ -20,18 +22,19 @@ final class BoardViewModel {
     private let formatter = BoardFormatter()
     private let spike = FeasibilitySpikeClient()
     let screenCare = ScreenCarePolicy.standard
+    let coordinator = BoardTransitionCoordinator()
 
-    private(set) var board: BoardFormatter.Result
     private(set) var lastContentChange = Date()
     private(set) var lastUpdated: Date?
     private(set) var syncError: SyncError?
     private(set) var isRefreshing = false
+    /// The whole board as one readable line for VoiceOver (Milestone 2 rule:
+    /// one label, not 132 focusable tiles).
+    private(set) var accessibilityText = ""
+    private var hasShownFirstBoard = false
 
-    init() {
-        board = formatter.format(
-            Self.welcomeText,
-            options: .init(horizontalAlignment: .center, verticalAlignment: .middle)
-        )
+    private var formatOptions: BoardFormatter.Options {
+        .init(horizontalAlignment: .center, verticalAlignment: .middle)
     }
 
     var statusLine: String {
@@ -41,6 +44,18 @@ final class BoardViewModel {
     }
 
     var isConnected: Bool { syncError == nil && lastUpdated != nil }
+
+    /// Reveal the first board on launch. The welcome text animates in from
+    /// blank (a full-board flip) so first launch is alive; later, cache-first
+    /// startup (Milestone 6) will snap instead of replaying.
+    func start() {
+        guard !hasShownFirstBoard else { return }
+        hasShownFirstBoard = true
+        let welcome = formatter.format(Self.welcomeText, options: formatOptions)
+        coordinator.apply(welcome)
+        accessibilityText = welcome.accessibilityText
+        lastContentChange = Date()
+    }
 
     func refresh() async {
         guard !isRefreshing else { return }
@@ -62,12 +77,9 @@ final class BoardViewModel {
     }
 
     private func show(_ text: String) {
-        let formatted = formatter.format(
-            text,
-            options: .init(horizontalAlignment: .center, verticalAlignment: .middle)
-        )
-        guard formatted != board else { return }
-        board = formatted
+        let formatted = formatter.format(text, options: formatOptions)
+        coordinator.apply(formatted)
+        accessibilityText = formatted.accessibilityText
         lastContentChange = Date()
     }
 
@@ -76,4 +88,26 @@ final class BoardViewModel {
         screenCare.brightness(lastContentChange: lastContentChange, now: now)
             + screenCare.luminanceDrift(now: now)
     }
+
+    #if DEBUG
+    /// DEBUG-only: cycle contrasting messages so the transition wave (and the
+    /// only-changed-tiles behaviour) can be watched. Env BOARD_DEMO=1.
+    func startBoardDemoIfRequested() {
+        guard ProcessInfo.processInfo.environment["BOARD_DEMO"] == "1" else { return }
+        let messages = [
+            "THE FUTURE BELONGS TO THOSE WHO BELIEVE IN THE BEAUTY OF THEIR DREAMS\n- ELEANOR ROOSEVELT",
+            "STAY HUNGRY\nSTAY FOOLISH",
+            "SO IT GOES",
+            "ARRIVING NOW\nGATE 22\nRAPTUREBOARD",
+        ]
+        Task {
+            var index = 0
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(5))
+                index = (index + 1) % messages.count
+                show(messages[index])
+            }
+        }
+    }
+    #endif
 }

@@ -17,17 +17,13 @@ struct BoardScreen: View {
             // Sample screen-care luminance on a slow clock; the drift and dim
             // are deliberately too subtle to notice moment to moment.
             TimelineView(.periodic(from: .now, by: 15)) { context in
-                BoardGridView(cells: model.board.rows)
+                AnimatedBoardView(coordinator: model.coordinator)
                     .opacity(model.boardLuminance(at: context.date))
             }
             .padding(.horizontal, 48)
             .padding(.vertical, 32)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(
-                model.board.accessibilityText.isEmpty
-                    ? "Empty board"
-                    : model.board.accessibilityText.replacingOccurrences(of: "\n", with: ", ")
-            )
+            .accessibilityLabel(accessibilityLabel)
 
             if showOverlay {
                 TVSettingsOverlay(model: model) { showOverlay = false }
@@ -41,6 +37,10 @@ struct BoardScreen: View {
             // Keep the board awake while frontmost. We cannot override system
             // sleep settings — that honesty is part of ADR-002.
             UIApplication.shared.isIdleTimerDisabled = true
+            model.start()
+            #if DEBUG
+            model.startBoardDemoIfRequested()
+            #endif
             Task { await model.refresh() }
         }
         .onDisappear {
@@ -51,6 +51,12 @@ struct BoardScreen: View {
                 Task { await model.refresh() }
             }
         }
+    }
+
+    private var accessibilityLabel: String {
+        model.accessibilityText.isEmpty
+            ? "Empty board"
+            : model.accessibilityText.replacingOccurrences(of: "\n", with: ", ")
     }
 }
 

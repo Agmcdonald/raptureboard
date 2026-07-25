@@ -1,0 +1,153 @@
+import Foundation
+import RaptureBoardCore
+import SwiftUI
+
+/// Scales the single-tile flip to the whole board. Holds one `FlipTileModel`
+/// per cell, animates only the tiles that changed, cascades them in a wave with
+/// a strict concurrency cap, and guarantees the board always converges to the
+/// newest applied message — a new `apply` cancels the pending schedule and each
+/// tile supersedes safely. A single `onComplete` fires once the board settles.
+@Observable
+@MainActor
+public final class BoardTransitionCoordinator {
+
+    public let configuration: BoardConfiguration
+    public let tiles: [FlipTileModel]
+
+    /// Delay between successive cascade groups.
+    public var stagger: TimeInterval
+    /// Tiles per stagger group (a row by default).
+    public var groupSize: Int
+    /// Most tiles allowed to reel at once — protects frame rate and keeps the
+    /// sound engine (Milestone 5) from a machine-gun pile-up.
+    public var maxConcurrent: Int
+    public var wave: BoardTransition.Wave
+
+    /// Fired on the main actor once the board has fully settled on the newest
+    /// applied target (Milestone 6/9 hook for persistence and status updates).
+    public var onComplete: (@MainActor () -> Void)?
+
+    /// The last applied target — what the tiles are heading toward, so chained
+    /// applies diff against intent, not against mid-flight visuals.
+    private var currentCells: [Character]
+    private var scheduleTask: Task<Void, Never>?
+    private var activeCount = 0
+
+    public init(
+        configuration: BoardConfiguration = .standard,
+        stepDuration: TimeInterval = TileTransitionPlan.defaultStepDuration,
+        stagger: TimeInterval = 0.03,
+        maxConcurrent: Int = 22,
+        wave: BoardTransition.Wave = .leftToRight
+    ) {
+        self.configuration = configuration
+        self.tiles = (0..<configuration.cellCount).map { _ in
+            FlipTileModel(glyph: " ", stepDuration: stepDuration)
+        }
+        self.currentCells = Array(repeating: " ", count: configuration.cellCount)
+        self.stagger = stagger
+        self.groupSize = configuration.columns
+        self.maxConcurrent = maxConcurrent
+        self.wave = wave
+    }
+
+    /// True while a transition is in flight.
+    public var isAnimating: Bool { scheduleTask != nil }
+
+    /// Snap the whole board to `cells` with no animation (cache-first startup).
+    public func setImmediately(_ cells: [Character]) {
+        scheduleTask?.cancel()
+        scheduleTask = nil
+        activeCount = 0
+        let normalized = normalizedLength(cells)
+        for (index, tile) in tiles.enumerated() {
+            tile.setImmediately(normalized[index])
+        }
+        currentCells = normalized
+    }
+
+    /// Convenience: apply a formatter result.
+    public func apply(_ result: BoardFormatter.Result) {
+        apply(result.flatCells)
+    }
+
+    /// Animate the board to `target`, touching only changed tiles.
+    public func apply(_ target: [Character]) {
+        let normalized = normalizedLength(target)
+        let transition = BoardTransition(
+            from: currentCells,
+            to: normalized,
+            configuration: configuration,
+            wave: wave
+        )
+        currentCells = normalized
+
+        // Supersede any in-flight schedule; tiles themselves settle safely.
+        scheduleTask?.cancel()
+
+        guard !transition.steps.isEmpty else {
+            scheduleTask = nil
+            onComplete?()
+            return
+        }
+        scheduleTask = Task { [weak self] in
+            await self?.run(transition)
+        }
+    }
+
+    private func run(_ transition: BoardTransition) async {
+        activeCount = 0
+        var lastGroup = -1
+
+        for step in transition.steps {
+            if Task.isCancelled { return }
+
+            // Wave: pause between cascade groups.
+            let group = step.order / max(groupSize, 1)
+            if group != lastGroup {
+                if lastGroup >= 0 {
+                    try? await Task.sleep(for: .seconds(stagger))
+                }
+                lastGroup = group
+            }
+
+            // Concurrency cap: wait for a slot.
+            while activeCount >= maxConcurrent {
+                if Task.isCancelled { return }
+                try? await Task.sleep(for: .milliseconds(15))
+            }
+            if Task.isCancelled { return }
+
+            let tile = tiles[step.index]
+            activeCount += 1
+            tile.setTarget(step.to)
+            Task { [weak self] in
+                await self?.waitUntilSettled(tile)
+                self?.activeCount -= 1
+            }
+        }
+
+        // Drain remaining reels before announcing completion.
+        while activeCount > 0 {
+            if Task.isCancelled { return }
+            try? await Task.sleep(for: .milliseconds(15))
+        }
+        if Task.isCancelled { return }
+        scheduleTask = nil
+        onComplete?()
+    }
+
+    private func waitUntilSettled(_ tile: FlipTileModel) async {
+        while !Task.isCancelled {
+            if tile.phase == .idle && tile.settled == tile.target { return }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+    }
+
+    private func normalizedLength(_ cells: [Character]) -> [Character] {
+        let count = configuration.cellCount
+        if cells.count == count { return cells }
+        if cells.count > count { return Array(cells.prefix(count)) }
+        return cells + Array(repeating: " ", count: count - cells.count)
+    }
+}
