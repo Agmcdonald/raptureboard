@@ -18,7 +18,7 @@ final class ComposerViewModel {
         var isBusy: Bool { self == .saving }
     }
 
-    private let repository: MessageRepository
+    private let repository: BoardRepository
 
     var text: String = "" {
         didSet { if text != oldValue { sendState = .idle } }
@@ -43,7 +43,7 @@ final class ComposerViewModel {
         }
     }
 
-    init(repository: MessageRepository = InMemoryMessageRepository()) {
+    init(repository: BoardRepository = CloudBoardRepository()) {
         self.repository = repository
         let defaults = UserDefaults.standard
         pinBehavior = (defaults.string(forKey: "pinBehavior").flatMap(PinBehavior.init(rawValue:))) ?? .forever
@@ -77,7 +77,15 @@ final class ComposerViewModel {
         guard canSend else { return }
         sendState = .saving
         do {
-            try await repository.save(text: text, pinBehavior: pinBehavior)
+            // CloudKit first, then local state: the board is the source of
+            // truth, so we never claim "sent" for something that didn't land.
+            try await repository.saveActiveBoard(
+                content: text,
+                pinBehavior: pinBehavior,
+                ambientEnabled: ambientEnabled,
+                ambientCategories: categories,
+                rotationMinutes: rotationMinutes
+            )
             sendState = .saved(at: Date())
         } catch let error as SyncError {
             sendState = .failed(error)
@@ -89,7 +97,7 @@ final class ComposerViewModel {
     func clearBoard() async {
         sendState = .saving
         do {
-            try await repository.clear()
+            try await repository.clearActiveBoard()
             text = ""
             sendState = .saved(at: Date())
         } catch let error as SyncError {

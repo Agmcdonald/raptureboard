@@ -5,8 +5,8 @@ import SwiftUI
 
 /// Drives the tvOS board: routes messages into the transition coordinator,
 /// tracks iCloud status for the overlay, and drives screen-care (dim/drift)
-/// state. CloudKit content currently comes from the Milestone 0 spike record;
-/// Milestone 9 swaps in the real board record.
+/// state. Board content comes from the authoritative CloudKit record; the
+/// cache only decides what is on screen before the first fetch returns.
 @Observable
 @MainActor
 final class BoardViewModel {
@@ -18,7 +18,7 @@ final class BoardViewModel {
     private let formatter = BoardFormatter()
     let ambient = AmbientModeController()
     private var rotationTask: Task<Void, Never>?
-    private let spike = FeasibilitySpikeClient()
+    private let repository: BoardRepository
     private let cache: BoardCache
     let screenCare = ScreenCarePolicy.standard
     let coordinator = BoardTransitionCoordinator()
@@ -63,8 +63,12 @@ final class BoardViewModel {
 
     var isConnected: Bool { syncError == nil && lastUpdated != nil }
 
-    init(cache: BoardCache = BoardCache()) {
+    init(
+        cache: BoardCache = BoardCache(),
+        repository: BoardRepository = CloudBoardRepository()
+    ) {
         self.cache = cache
+        self.repository = repository
         let stored = UserDefaults.standard.object(forKey: "soundEnabled") as? Bool
         soundEnabled = stored ?? true
         sound.isEnabled = soundEnabled
@@ -143,17 +147,53 @@ final class BoardViewModel {
         isRefreshing = true
         defer { isRefreshing = false }
         do {
-            guard let text = try await spike.read() else {
-                syncError = nil
-                return
-            }
+            let record = try await repository.fetchActiveBoard()
             syncError = nil
             lastUpdated = Date()
-            show(text)
+            guard let record else { return }
+            apply(record)
         } catch let error as SyncError {
+            // The board keeps showing whatever it has; only the status changes.
             syncError = error
         } catch {
             syncError = .unknown(error.localizedDescription)
+        }
+    }
+
+    /// Apply an authoritative record: settings first, then content.
+    private func apply(_ record: BoardRecord) {
+        applyAmbientSettings(from: record)
+
+        // Older or equal revisions are stale — the board already shows
+        // something at least as new.
+        guard record.revision >= revision else { return }
+        revision = record.revision
+
+        // Empty content means the user cleared the board; hand it back to
+        // ambient rotation rather than showing 132 blank tiles.
+        guard !record.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            ambient.clearPin()
+            return
+        }
+        show(record.content)
+    }
+
+    /// Settings synced from the iPhone. Applied without restarting rotation
+    /// unless something actually changed, so a routine fetch never resets the
+    /// clock on the quote currently showing.
+    private func applyAmbientSettings(from record: BoardRecord) {
+        if ambient.policy.isAmbientEnabled != record.ambientEnabled {
+            ambient.policy.isAmbientEnabled = record.ambientEnabled
+        }
+        let interval = TimeInterval(record.rotationMinutes * 60)
+        if ambient.policy.rotationInterval != interval {
+            ambient.policy.rotationInterval = interval
+        }
+        if ambient.categories != record.ambientCategories, !record.ambientCategories.isEmpty {
+            ambient.categories = record.ambientCategories
+        }
+        if ambient.pinBehavior != record.pinBehavior {
+            ambient.pinBehavior = record.pinBehavior
         }
     }
 
