@@ -52,7 +52,7 @@ public struct Schedule: Equatable, Sendable {
             }
             .min { lhs, rhs in
                 lhs.date == rhs.date
-                    ? lhs.rule.id.uuidString < rhs.rule.id.uuidString
+                    ? lhs.rule.id.uuidString > rhs.rule.id.uuidString  // Mirror activeRule: larger id wins on ties
                     : lhs.date < rhs.date
             }
     }

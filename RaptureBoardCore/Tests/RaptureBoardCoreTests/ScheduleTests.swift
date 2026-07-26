@@ -99,6 +99,32 @@ struct ScheduleTests {
         #expect(Schedule.empty.nextTransition(after: date(2026, 7, 20), calendar: calendar) == nil)
     }
 
+    /// The phone shows `nextTransition`; the TV applies `activeRule`. If the
+    /// two disagreed about which of two simultaneous rules wins, the phone
+    /// would promise one thing and the board would do another.
+    @Test func nextTransitionPredictsWhatActiveRuleWillChoose() {
+        let a = daily(9 * 60, .blank, id: UUID(uuidString: "00000000-0000-0000-0000-0000000000AA")!)
+        let b = daily(9 * 60, .show("SAME MINUTE"), id: UUID(uuidString: "00000000-0000-0000-0000-0000000000BB")!)
+        let schedule = Schedule(rules: [a, b])
+
+        let predicted = schedule.nextTransition(after: date(2026, 7, 20, 8, 0), calendar: calendar)
+        let chosen = schedule.activeRule(at: date(2026, 7, 20, 9, 1), calendar: calendar)
+
+        #expect(predicted?.rule.id == chosen?.id)
+    }
+
+    /// And it must not depend on array order either.
+    @Test func nextTransitionTieBreakIsIndependentOfArrayOrder() {
+        let a = daily(9 * 60, .blank, id: UUID(uuidString: "00000000-0000-0000-0000-0000000000AA")!)
+        let b = daily(9 * 60, .show("SAME MINUTE"), id: UUID(uuidString: "00000000-0000-0000-0000-0000000000BB")!)
+        let now = date(2026, 7, 20, 8, 0)
+
+        let forward = Schedule(rules: [a, b]).nextTransition(after: now, calendar: calendar)
+        let backward = Schedule(rules: [b, a]).nextTransition(after: now, calendar: calendar)
+
+        #expect(forward?.rule.id == backward?.rule.id)
+    }
+
     // MARK: Wire format
 
     @Test func roundTripsThroughItsEncodedString() {
