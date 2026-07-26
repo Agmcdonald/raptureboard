@@ -9,6 +9,7 @@ struct MessageComposerView: View {
     @State private var model = ComposerViewModel()
     @State private var presets = PresetStore()
     @State private var showSettings = false
+    @State private var showDrawing = false
     @FocusState private var editorFocused: Bool
 
     var body: some View {
@@ -31,6 +32,9 @@ struct MessageComposerView: View {
             .toolbar(.hidden, for: .navigationBar)
             .sheet(isPresented: $showSettings) {
                 AmbientSettingsView(model: model)
+            }
+            .sheet(isPresented: $showDrawing) {
+                BoardDrawingView(model: model)
             }
             .task { await model.refreshAccountStatus() }
             .task { await model.pollBoardStatus() }
@@ -245,22 +249,41 @@ struct MessageComposerView: View {
             }
             .disabled(!model.canSend)
 
-            Button {
-                Task { await model.clearBoard() }
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "trash")
-                    Text("Clear")
+            HStack(spacing: 12) {
+                Button {
+                    editorFocused = false
+                    showDrawing = true
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "paintbrush.pointed")
+                        Text("Draw")
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 13)
+                    .background(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(BoardPalette.surface)
+                    )
+                    .foregroundStyle(BoardPalette.glyph.opacity(0.9))
                 }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 13)
-                .background(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(BoardPalette.surface)
-                )
-                .foregroundStyle(BoardPalette.glyph.opacity(0.9))
+
+                Button {
+                    Task { await model.clearBoard() }
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "trash")
+                        Text("Clear")
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 13)
+                    .background(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(BoardPalette.surface)
+                    )
+                    .foregroundStyle(BoardPalette.glyph.opacity(0.9))
+                }
+                .disabled(model.sendState.isBusy)
             }
-            .disabled(model.sendState.isBusy)
         }
     }
 

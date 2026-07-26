@@ -8,6 +8,15 @@ import Foundation
 public enum TileColor: String, CaseIterable, Codable, Sendable {
     case red, yellow, blue          // primary
     case orange, green, violet      // secondary
+    case brown, black, white        // the rest of the full-size keyboard squares
+
+    /// The vivid six used by the random schemes.
+    ///
+    /// Brown, black and white exist so a drawing can have outlines, shadows and
+    /// highlights, but scattering them at random reads as dirt on the board
+    /// rather than decoration — so they're available to place deliberately and
+    /// excluded from anything automatic.
+    public static let decorative: [TileColor] = [.red, .yellow, .blue, .orange, .green, .violet]
 
     public var displayName: String {
         rawValue.capitalized
@@ -23,6 +32,9 @@ public enum TileColor: String, CaseIterable, Codable, Sendable {
         case .orange: return (0.85, 0.46, 0.18)
         case .green: return (0.26, 0.55, 0.33)
         case .violet: return (0.45, 0.30, 0.62)
+        case .brown: return (0.45, 0.31, 0.20)
+        case .black: return (0.04, 0.04, 0.05)
+        case .white: return (0.90, 0.89, 0.86)
         }
     }
 
@@ -51,6 +63,9 @@ public enum TileColor: String, CaseIterable, Codable, Sendable {
         case .green: return "🟩"
         case .blue: return "🟦"
         case .violet: return "🟪"
+        case .brown: return "🟫"
+        case .black: return "⬛"
+        case .white: return "⬜"
         }
     }
 
@@ -127,7 +142,7 @@ public struct TileColoring: Equatable, Sendable {
         }
         guard scheme != .charcoal else { return nil }
 
-        let palette = TileColor.allCases
+        let palette = TileColor.decorative
         switch scheme {
         case .charcoal:
             return nil

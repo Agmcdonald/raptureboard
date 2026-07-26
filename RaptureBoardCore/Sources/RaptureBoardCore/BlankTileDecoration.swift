@@ -57,7 +57,7 @@ public struct BlankTileDecoration: Equatable, Sendable {
         // successive steps land somewhere genuinely different.
         let chosen = blankIndices.shuffled(using: &rng).prefix(tilesPerCycle)
 
-        let palette = TileColor.allCases
+        let palette = TileColor.decorative
         var result: [Int: TileColor] = [:]
         for index in chosen {
             result[index] = palette[Int(rng.next() % UInt64(palette.count))]

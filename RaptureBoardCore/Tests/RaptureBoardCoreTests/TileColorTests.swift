@@ -4,11 +4,27 @@ import Testing
 
 struct TileColorTests {
 
-    @Test func offersPrimariesAndSecondaries() {
-        #expect(TileColor.allCases.count == 6)
-        for expected in [TileColor.red, .yellow, .blue, .orange, .green, .violet] {
+    @Test func offersEveryFullSizeKeyboardSquare() {
+        // Matches the full-size coloured squares on the iOS emoji keyboard, so
+        // anything typeable there can be placed on the board.
+        #expect(TileColor.allCases.count == 9)
+        for expected in [TileColor.red, .yellow, .blue, .orange, .green, .violet, .brown, .black, .white] {
             #expect(TileColor.allCases.contains(expected))
         }
+    }
+
+    @Test func randomSchemesUseOnlyTheVividSix() {
+        // Brown, black and white are for deliberate placement; scattered at
+        // random they read as dirt rather than decoration.
+        #expect(TileColor.decorative.count == 6)
+        for excluded in [TileColor.brown, .black, .white] {
+            #expect(!TileColor.decorative.contains(excluded))
+        }
+    }
+
+    @Test func whiteAsksForADarkGlyphAndBlackDoesNot() {
+        #expect(TileColor.white.prefersDarkGlyph)
+        #expect(!TileColor.black.prefersDarkGlyph)
     }
 
     @Test func componentsAreInRange() {
@@ -78,7 +94,7 @@ struct TileColoringTests {
     @Test func perTileUsesTheWholePalette() {
         let c = coloring(.randomPerTile)
         let colors = Set((0..<132).compactMap { c.color(forTileAt: $0, glyph: "A") })
-        #expect(colors.count == TileColor.allCases.count)
+        #expect(colors.count == TileColor.decorative.count)
     }
 
     // MARK: Per-message
