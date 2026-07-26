@@ -1,0 +1,12 @@
+// Copy to Signing.xcconfig and fill in your own Apple Developer Team ID:
+//
+//     cp Signing.xcconfig.example Signing.xcconfig
+//
+// The team ID is in Xcode under Settings > Accounts, or on the Apple Developer
+// site under Membership. Signing.xcconfig is gitignored so the identity stays
+// on your machine rather than in the repository.
+//
+// Both apps use CloudKit, so a real team is required to run them: the container
+// traps at launch without entitlements. Leaving this unset compiles, and then
+// crashes on first run.
+DEVELOPMENT_TEAM =

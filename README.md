@@ -23,7 +23,15 @@ conflict resolution, tile colour, and the drawing canvas.
 
 ## Building
 
-Xcode 16 or later. Open `RaptureBoard.xcodeproj` and run either scheme.
+Xcode 16 or later. Signing identity comes from an untracked config, so set that
+up first:
+
+```bash
+cp Signing.xcconfig.example Signing.xcconfig
+```
+
+Put your Apple Developer Team ID in it, then open `RaptureBoard.xcodeproj` and
+run either scheme.
 
 ```bash
 swift test --package-path RaptureBoardCore
