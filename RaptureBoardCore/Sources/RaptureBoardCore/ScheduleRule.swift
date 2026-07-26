@@ -126,3 +126,64 @@ public struct ScheduleRule: Equatable, Sendable, Codable, Identifiable {
         self.label = try container.decodeIfPresent(String.self, forKey: .label)
     }
 }
+
+extension ScheduleRule {
+
+    /// When this rule last fired at or before `now`, or nil if it never has.
+    ///
+    /// Both recurrence kinds answer this same question, which is what lets
+    /// one-off and recurring rules share one comparison in `Schedule`.
+    public func mostRecentOccurrence(atOrBefore now: Date, calendar: Calendar) -> Date? {
+        switch recurrence {
+        case .once(let moment):
+            return moment <= now ? moment : nil
+
+        case .daily(let days, let minuteOfDay):
+            // Eight steps covers today plus a full week back, so any non-empty
+            // day set is guaranteed to be found.
+            for offset in 0...7 {
+                guard
+                    let day = calendar.date(byAdding: .day, value: -offset, to: now),
+                    days.contains(weekday: calendar.component(.weekday, from: day)),
+                    let instant = Self.instant(onDayOf: day, minuteOfDay: minuteOfDay, calendar: calendar),
+                    instant <= now
+                else { continue }
+                return instant
+            }
+            return nil
+        }
+    }
+
+    /// When this rule will next fire strictly after `now`, or nil if never.
+    public func nextOccurrence(after now: Date, calendar: Calendar) -> Date? {
+        switch recurrence {
+        case .once(let moment):
+            return moment > now ? moment : nil
+
+        case .daily(let days, let minuteOfDay):
+            for offset in 0...7 {
+                guard
+                    let day = calendar.date(byAdding: .day, value: offset, to: now),
+                    days.contains(weekday: calendar.component(.weekday, from: day)),
+                    let instant = Self.instant(onDayOf: day, minuteOfDay: minuteOfDay, calendar: calendar),
+                    instant > now
+                else { continue }
+                return instant
+            }
+            return nil
+        }
+    }
+
+    /// The wall-clock instant `minuteOfDay` on the calendar day containing `day`.
+    ///
+    /// Built from date components rather than by adding minutes to the start of
+    /// the day: on a spring-forward date, adding 420 minutes to midnight lands
+    /// on 08:00, but the user asked for 07:00.
+    private static func instant(onDayOf day: Date, minuteOfDay: Int, calendar: Calendar) -> Date? {
+        var components = calendar.dateComponents([.year, .month, .day], from: day)
+        components.hour = minuteOfDay / 60
+        components.minute = minuteOfDay % 60
+        components.second = 0
+        return calendar.date(from: components)
+    }
+}
