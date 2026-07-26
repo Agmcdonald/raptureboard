@@ -23,16 +23,24 @@ struct SilentApplyTests {
         #expect(reported == 1)
     }
 
-    @Test func silentApplyStillChangesWhatTheTilesShow() {
+    @Test func silentApplyStillChangesWhatTheTilesShow() async {
+        // `currentCells` updates synchronously regardless of `silent` — that
+        // alone would pass even against a silent path that never moved a
+        // tile. Assert the actual effect instead: await settle and check
+        // what the tiles rendered, in the same style as
+        // `silentApplyHonoursTheConcurrencyCap` below.
         let coordinator = BoardTransitionCoordinator()
         let target = Array(repeating: Character("B"), count: 132)
         coordinator.apply(target, silent: true)
-        // `currentCells` — not `tiles.map(\.target)` — is the coordinator's
-        // documented record of what the board is heading toward. Individual
-        // tiles now admit gradually under `maxConcurrent`, so asserting on
-        // `tiles.map(\.target)` synchronously would depend on the cap's
-        // width rather than on the property this test means to express.
-        #expect(coordinator.currentCells == target)
+
+        let deadline = Date().addingTimeInterval(20)
+        while Date() < deadline {
+            if coordinator.tiles.map(\.settled) == target && !coordinator.isAnimating { break }
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+
+        #expect(coordinator.tiles.map(\.settled) == target)
+        #expect(!coordinator.isAnimating)
     }
 
     @Test func silentApplyHonoursTheConcurrencyCap() async {

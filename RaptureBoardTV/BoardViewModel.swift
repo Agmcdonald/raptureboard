@@ -360,6 +360,17 @@ final class BoardViewModel {
         // ambient rotation rather than showing 132 blank tiles.
         guard !record.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             ambient.clearPin()
+            // A human cleared the board — the same "human supersedes the
+            // schedule" case as `show(_:pinning:)`'s reset below, just via
+            // the clear path instead of a new message. `decide()` still
+            // remembers the scheduled window's occurrence as applied; left
+            // alone, the active rule (if any) would never reassert once this
+            // clear takes effect, because `decide()` refuses to re-apply an
+            // occurrence it has already recorded. This is the brief's own
+            // deferred-transition property — the one
+            // `ScheduleApplicationTests.aTransitionDeferredByAPinAppliesOnceThePinExpires`
+            // covers — arriving after the occurrence rather than before it.
+            scheduleApplication.lastAppliedOccurrence = nil
             return
         }
         show(record.content)
@@ -415,6 +426,18 @@ final class BoardViewModel {
             // message currently on screen — nothing should be left claiming
             // to be "the scheduled message" once a human has spoken.
             isScheduledMessageShowing = false
+            // The hold above is *derived* fresh on every evaluation, but the
+            // content `decide()` applies is deduplicated by occurrence — it
+            // will not re-apply an occurrence already recorded as shown. A
+            // human message superseding an active scheduled window is the
+            // brief's own deferred-transition case — the one
+            // `ScheduleApplicationTests.aTransitionDeferredByAPinAppliesOnceThePinExpires`
+            // covers — just arriving *after* the occurrence instead of
+            // before it. Without this reset, once this message's pin
+            // expires the active rule would still be "already applied" and
+            // never reassert, leaving the board stuck on this message with
+            // ambient rotation dead until the rule's next occurrence.
+            scheduleApplication.lastAppliedOccurrence = nil
             // Identical content is not news: don't animate, don't re-sound, and
             // don't disturb the screen-care idle clock. Still refresh the pin, so
             // resending the same message renews its hold on the board.

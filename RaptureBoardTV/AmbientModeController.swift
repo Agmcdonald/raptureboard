@@ -31,7 +31,17 @@ final class AmbientModeController {
     var scheduledCategories: Set<QuoteCategory>?
 
     /// The pool actually used for rotation.
-    var effectiveCategories: Set<QuoteCategory> { scheduledCategories ?? categories }
+    ///
+    /// An empty override is treated as no override — mirroring the same
+    /// guard `BoardViewModel.applyAmbientSettings(from:)` applies to synced
+    /// categories (`!record.ambientCategories.isEmpty`) — so a schedule rule
+    /// that ends up with an empty `scheduledCategories` set falls back to the
+    /// configured pool instead of silently stalling rotation with no quotes
+    /// and no explanation.
+    var effectiveCategories: Set<QuoteCategory> {
+        guard let scheduledCategories, !scheduledCategories.isEmpty else { return categories }
+        return scheduledCategories
+    }
 
     init(
         policy: AmbientPolicy = .standard,
