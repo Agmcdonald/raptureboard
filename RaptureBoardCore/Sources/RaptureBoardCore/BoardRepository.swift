@@ -32,6 +32,10 @@ public protocol BoardRepository: Sendable {
         tileColorScheme: TileColorScheme,
         blankTileColor: TileColor?
     ) async throws
+    /// Replace the schedule wholesale, leaving content and ambient settings
+    /// untouched — the list screen and editor always work with the full set
+    /// of rules rather than one at a time.
+    func updateSchedule(_ schedule: Schedule) async throws
     /// What the TV is currently showing, if it has reported recently.
     func fetchStatus() async throws -> BoardStatus?
     /// Publish what this device is showing. Called by the TV only.
@@ -116,6 +120,12 @@ public actor InMemoryBoardRepository: BoardRepository {
         record.ambientEnabled = ambientEnabled
         record.ambientCategories = ambientCategories
         record.rotationSeconds = rotationSeconds
+        self.record = record
+    }
+
+    public func updateSchedule(_ schedule: Schedule) async throws {
+        guard var record else { return }
+        record.schedule = schedule
         self.record = record
     }
 

@@ -203,6 +203,30 @@ public actor CloudBoardRepository: BoardRepository {
         }
     }
 
+    /// Write only the schedule field.
+    ///
+    /// Content and `revision` are left untouched, for the same reason as
+    /// `updateAmbientSettings`: either device can change what the schedule
+    /// does without appearing to author a new message and without disturbing
+    /// newest-wins.
+    public func updateSchedule(_ schedule: Schedule) async throws {
+        if let accountError = await accountStatus() { throw accountError }
+        try await ensureZone()
+
+        // No record yet means nothing has ever been sent; there is no board
+        // whose schedule could be changed.
+        guard let ckRecord = try? await database.record(for: recordID) else { return }
+        ckRecord["schedule"] = schedule.encoded() as NSString
+
+        do {
+            _ = try await database.modifyRecords(
+                saving: [ckRecord], deleting: [], savePolicy: .changedKeys
+            )
+        } catch {
+            throw SyncError(mapping: error)
+        }
+    }
+
     // MARK: Status
 
     private var statusRecordID: CKRecord.ID {

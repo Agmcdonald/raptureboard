@@ -187,3 +187,19 @@ extension ScheduleRule {
         return calendar.date(from: components)
     }
 }
+
+extension ScheduleRule {
+    /// One line of plain language for the schedule list.
+    public var summary: String {
+        switch action {
+        case .show(let text):
+            let trimmed = text.count > 24 ? text.prefix(24) + "\u{2026}" : text[...]
+            return "Show \u{201C}\(trimmed)\u{201D}"
+        case .ambient(let categories):
+            guard let categories, !categories.isEmpty else { return "Ambient quotes" }
+            return "Ambient: " + categories.map(\.displayName).sorted().joined(separator: ", ")
+        case .blank:
+            return "Dark board"
+        }
+    }
+}

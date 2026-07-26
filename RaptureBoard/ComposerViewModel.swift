@@ -187,6 +187,58 @@ final class ComposerViewModel {
     func apply(_ preset: Preset) {
         text = preset.text
     }
+
+    /// The synced schedule. Loaded with the rest of the record, not separately,
+    /// so it cannot drift from what the TV is evaluating.
+    private(set) var schedule = Schedule.empty
+    private(set) var scheduleError: SyncError?
+
+    func loadSchedule() async {
+        guard let record = try? await repository.fetchActiveBoard() else { return }
+        schedule = record.schedule
+    }
+
+    /// Mutate locally first so the list reacts immediately, then persist. On
+    /// failure the local copy is rolled back rather than left lying about what
+    /// the TV will actually do.
+    private func mutate(_ change: (inout Schedule) -> Void) async {
+        let previous = schedule
+        var updated = schedule
+        change(&updated)
+        schedule = updated
+        do {
+            try await repository.updateSchedule(updated)
+            scheduleError = nil
+        } catch let error as SyncError {
+            schedule = previous
+            scheduleError = error
+        } catch {
+            schedule = previous
+            scheduleError = .unknown(error.localizedDescription)
+        }
+    }
+
+    func addRule(_ rule: ScheduleRule) async {
+        await mutate { $0.rules.append(rule) }
+    }
+
+    func updateRule(_ rule: ScheduleRule) async {
+        await mutate { schedule in
+            guard let index = schedule.rules.firstIndex(where: { $0.id == rule.id }) else { return }
+            schedule.rules[index] = rule
+        }
+    }
+
+    func deleteRule(_ id: UUID) async {
+        await mutate { $0.rules.removeAll { $0.id == id } }
+    }
+
+    func setRuleEnabled(_ id: UUID, _ enabled: Bool) async {
+        await mutate { schedule in
+            guard let index = schedule.rules.firstIndex(where: { $0.id == id }) else { return }
+            schedule.rules[index].isEnabled = enabled
+        }
+    }
 }
 
 extension SyncError {

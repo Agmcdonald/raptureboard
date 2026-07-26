@@ -10,6 +10,7 @@ struct MessageComposerView: View {
     @State private var presets = PresetStore()
     @State private var showSettings = false
     @State private var showDrawing = false
+    @State private var showSchedule = false
     @FocusState private var editorFocused: Bool
 
     var body: some View {
@@ -35,6 +36,9 @@ struct MessageComposerView: View {
             }
             .sheet(isPresented: $showDrawing) {
                 BoardDrawingView(model: model)
+            }
+            .sheet(isPresented: $showSchedule) {
+                ScheduleListView(model: model)
             }
             .task { await model.refreshAccountStatus() }
             .task { await model.pollBoardStatus() }
@@ -62,16 +66,29 @@ struct MessageComposerView: View {
                 .accessibilityLabel("Connection status: \(model.connectionLabel)")
             }
             Spacer()
-            Button {
-                showSettings = true
-            } label: {
-                Image(systemName: "gearshape")
-                    .font(.title3)
-                    .foregroundStyle(BoardPalette.glyph.opacity(0.8))
-                    .padding(10)
-                    .background(Circle().fill(BoardPalette.surface))
+            HStack(spacing: 10) {
+                Button {
+                    showSchedule = true
+                } label: {
+                    Image(systemName: "calendar")
+                        .font(.title3)
+                        .foregroundStyle(BoardPalette.glyph.opacity(0.8))
+                        .padding(10)
+                        .background(Circle().fill(BoardPalette.surface))
+                }
+                .accessibilityLabel("Schedule")
+
+                Button {
+                    showSettings = true
+                } label: {
+                    Image(systemName: "gearshape")
+                        .font(.title3)
+                        .foregroundStyle(BoardPalette.glyph.opacity(0.8))
+                        .padding(10)
+                        .background(Circle().fill(BoardPalette.surface))
+                }
+                .accessibilityLabel("Ambient mode settings")
             }
-            .accessibilityLabel("Ambient mode settings")
         }
     }
 
