@@ -164,6 +164,61 @@ public actor CloudBoardRepository: BoardRepository {
         )
     }
 
+    // MARK: Status
+
+    private var statusRecordID: CKRecord.ID {
+        CKRecord.ID(recordName: BoardStatus.recordName, zoneID: zoneID)
+    }
+
+    public func fetchStatus() async throws -> BoardStatus? {
+        do {
+            let record = try await database.record(for: statusRecordID)
+            return Self.decodeStatus(record)
+        } catch let error as CKError where error.code == .unknownItem || error.code == .zoneNotFound {
+            // The TV has never reported. Not an error — it may simply be off.
+            return nil
+        } catch {
+            throw SyncError(mapping: error)
+        }
+    }
+
+    public func publishStatus(_ status: BoardStatus) async throws {
+        try await ensureZone()
+        let record = (try? await database.record(for: statusRecordID))
+            ?? CKRecord(recordType: BoardStatus.recordType, recordID: statusRecordID)
+        Self.encodeStatus(status, into: record)
+        do {
+            // Last writer wins outright: this is a live readout, not history,
+            // so there is nothing to merge.
+            _ = try await database.modifyRecords(saving: [record], deleting: [], savePolicy: .allKeys)
+        } catch {
+            throw SyncError(mapping: error)
+        }
+    }
+
+    static func encodeStatus(_ status: BoardStatus, into record: CKRecord) {
+        record["displayedText"] = status.displayedText
+        record["isPinned"] = Int64(status.isPinned ? 1 : 0)
+        record["pinExpiresAt"] = status.pinExpiresAt
+        record["lastRotationAt"] = status.lastRotationAt
+        record["nextRotationAt"] = status.nextRotationAt
+        record["ambientEnabled"] = Int64(status.ambientEnabled ? 1 : 0)
+        record["updatedAt"] = status.updatedAt
+    }
+
+    static func decodeStatus(_ record: CKRecord) -> BoardStatus? {
+        guard let updatedAt = record["updatedAt"] as? Date ?? record.modificationDate else { return nil }
+        return BoardStatus(
+            displayedText: record["displayedText"] as? String ?? "",
+            isPinned: (record["isPinned"] as? Int64 ?? 0) != 0,
+            pinExpiresAt: record["pinExpiresAt"] as? Date,
+            lastRotationAt: record["lastRotationAt"] as? Date,
+            nextRotationAt: record["nextRotationAt"] as? Date,
+            ambientEnabled: (record["ambientEnabled"] as? Int64 ?? 1) != 0,
+            updatedAt: updatedAt
+        )
+    }
+
     private func write(_ record: BoardRecord, onto existing: CKRecord?) async throws -> BoardRecord {
         let ckRecord = existing ?? CKRecord(recordType: BoardRecord.recordType, recordID: recordID)
         Self.encode(record, into: ckRecord)

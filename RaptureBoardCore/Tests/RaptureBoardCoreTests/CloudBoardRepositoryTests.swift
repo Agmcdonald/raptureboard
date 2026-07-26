@@ -44,7 +44,7 @@ struct CloudKitMappingTests {
         // The guide requires settings to sync alongside the board, not separately.
         let ck = emptyRecord()
         CloudBoardRepository.encode(sample(), into: ck)
-        #expect(ck["pinBehavior"] as? String == "hours-4")
+        #expect(ck["pinBehavior"] as? String == "minutes-240")
         #expect(ck["ambientEnabled"] as? Int64 == 0)
         #expect(ck["rotationSeconds"] as? Int64 == 1800)
         #expect(ck["ambientCategories"] as? String == "[\"books\",\"proverbs\"]")

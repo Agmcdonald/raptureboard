@@ -5,15 +5,43 @@ import Testing
 struct PinBehaviorTests {
 
     @Test func roundTripsThroughWireForm() {
-        for behavior: PinBehavior in [.forever, .untilNextRotation, .hours(1), .hours(4), .hours(24)] {
+        for behavior in PinBehavior.choices {
             #expect(PinBehavior(rawValue: behavior.rawValue) == behavior)
         }
     }
 
+    @Test func legacyHoursFormStillDecodes() {
+        // Records written before minute-level pins must keep working.
+        #expect(PinBehavior(rawValue: "hours-4") == .minutes(240))
+        #expect(PinBehavior(rawValue: "hours-1") == .minutes(60))
+    }
+
     @Test func rejectsMalformedWireForms() {
-        for raw in ["", "hours-", "hours-0", "hours--3", "hours-abc", "nonsense", "hours--1"] {
+        for raw in ["", "hours-", "hours-0", "minutes-", "minutes-0", "minutes-abc", "nonsense", "hours--1"] {
             #expect(PinBehavior(rawValue: raw) == nil, "accepted '\(raw)'")
         }
+    }
+
+    @Test func offersShortAndLongDurations() {
+        // The point of the change: short pins are reachable, not just hours.
+        #expect(PinBehavior.choices.contains(.minutes(1)))
+        #expect(PinBehavior.choices.contains(.minutes(30)))
+        #expect(PinBehavior.choices.contains(.forever))
+    }
+
+    @Test func displayNamesReadNaturally() {
+        #expect(PinBehavior.minutes(1).displayName == "For 1 minute")
+        #expect(PinBehavior.minutes(30).displayName == "For 30 minutes")
+        #expect(PinBehavior.minutes(60).displayName == "For 1 hour")
+        #expect(PinBehavior.minutes(120).displayName == "For 2 hours")
+    }
+
+    @Test func pinExpiryReflectsTheBehaviour() {
+        let policy = AmbientPolicy(rotationInterval: 900)
+        let pinned = Date(timeIntervalSinceReferenceDate: 1000)
+        #expect(policy.pinExpiry(pinnedAt: pinned, behavior: .forever) == nil)
+        #expect(policy.pinExpiry(pinnedAt: pinned, behavior: .minutes(5)) == pinned.addingTimeInterval(300))
+        #expect(policy.pinExpiry(pinnedAt: pinned, behavior: .untilNextRotation) == pinned.addingTimeInterval(900))
     }
 }
 

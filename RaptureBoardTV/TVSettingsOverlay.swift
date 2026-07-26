@@ -64,6 +64,19 @@ struct TVSettingsOverlay: View {
             }
             .accessibilityElement(children: .combine)
 
+            HStack(spacing: 14) {
+                Image(systemName: "bolt.horizontal")
+                    .font(.title3)
+                    .foregroundStyle(BoardPalette.glyph.opacity(0.5))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Live Updates").font(.subheadline.weight(.medium))
+                    Text(model.liveUpdatesDescription)
+                        .font(.caption)
+                        .foregroundStyle(BoardPalette.glyph.opacity(0.55))
+                }
+            }
+            .accessibilityElement(children: .combine)
+
             Button {
                 Task { await model.refresh() }
             } label: {

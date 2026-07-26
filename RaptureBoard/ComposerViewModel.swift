@@ -69,8 +69,24 @@ final class ComposerViewModel {
         return "Connected"
     }
 
+    /// What the TV reports it is showing. Nil when it has never reported.
+    private(set) var boardStatus: BoardStatus?
+
     func refreshAccountStatus() async {
         accountError = await repository.accountStatus()
+    }
+
+    func refreshBoardStatus() async {
+        boardStatus = try? await repository.fetchStatus()
+    }
+
+    /// Poll the TV's status while the composer is on screen, so "next quote in
+    /// 12m" counts down instead of going stale.
+    func pollBoardStatus() async {
+        while !Task.isCancelled {
+            await refreshBoardStatus()
+            try? await Task.sleep(for: .seconds(15))
+        }
     }
 
     func send() async {

@@ -67,6 +67,30 @@ final class AmbientModeController {
         lastRotation = now.addingTimeInterval(-policy.rotationInterval)
     }
 
+    /// When the ambient board last changed.
+    var lastRotationAt: Date { lastRotation }
+
+    /// When the next ambient rotation is due, or nil while a message is pinned
+    /// or ambient is off.
+    var nextRotationAt: Date? {
+        guard policy.isAmbientEnabled else { return nil }
+        if let pinnedAt, policy.isPinned(pinnedAt: pinnedAt, behavior: pinBehavior, now: Date()) {
+            return nil
+        }
+        return lastRotation.addingTimeInterval(policy.rotationInterval)
+    }
+
+    /// When the current pin lapses, if it does.
+    var pinExpiresAt: Date? {
+        guard let pinnedAt else { return nil }
+        return policy.pinExpiry(pinnedAt: pinnedAt, behavior: pinBehavior)
+    }
+
+    var isPinned: Bool {
+        guard let pinnedAt else { return false }
+        return policy.isPinned(pinnedAt: pinnedAt, behavior: pinBehavior, now: Date())
+    }
+
     /// Pool for right now: seasonal pools open and close by the local date.
     func availableQuotes(now: Date = Date()) -> [Quote] {
         catalog?.eligible(on: now, categories: categories) ?? []

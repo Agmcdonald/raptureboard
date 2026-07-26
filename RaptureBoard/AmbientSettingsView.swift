@@ -140,10 +140,9 @@ struct AmbientSettingsView: View {
             Label("Pin messages", systemImage: "pin")
             Spacer()
             Picker("Pin messages", selection: pinSelection) {
-                Text("Until I clear it").tag("forever")
-                Text("For 4 hours").tag("hours-4")
-                Text("For 24 hours").tag("hours-24")
-                Text("Until next rotation").tag("next-rotation")
+                ForEach(PinBehavior.choices, id: \.rawValue) { behavior in
+                    Text(behavior.displayName).tag(behavior.rawValue)
+                }
             }
             .labelsHidden()
             .pickerStyle(.menu)

@@ -6,17 +6,27 @@ public enum PinBehavior: Equatable, Sendable, Codable {
     /// The message stays until the user clears it. The default: a message
     /// someone deliberately sent should not evaporate on a timer.
     case forever
-    /// Ambient rotation resumes after this many hours.
-    case hours(Int)
+    /// Ambient rotation resumes after this long.
+    case minutes(Int)
     /// The message survives exactly one rotation interval.
     case untilNextRotation
 
-    /// Wire form for CloudKit and settings: "forever", "hours-4",
-    /// "next-rotation".
+    /// How long the pin lasts, or nil for `forever`. `untilNextRotation`
+    /// depends on the rotation interval, so it resolves in `AmbientPolicy`.
+    public var duration: TimeInterval? {
+        switch self {
+        case .forever: return nil
+        case .minutes(let m): return Double(m) * 60
+        case .untilNextRotation: return nil
+        }
+    }
+
+    /// Wire form for CloudKit and settings. `hours-N` is still accepted on
+    /// read so records written before minute-level pins keep working.
     public var rawValue: String {
         switch self {
         case .forever: return "forever"
-        case .hours(let n): return "hours-\(n)"
+        case .minutes(let m): return "minutes-\(m)"
         case .untilNextRotation: return "next-rotation"
         }
     }
@@ -26,10 +36,35 @@ public enum PinBehavior: Equatable, Sendable, Codable {
         case "forever": self = .forever
         case "next-rotation": self = .untilNextRotation
         default:
-            guard rawValue.hasPrefix("hours-"), let n = Int(rawValue.dropFirst(6)), n > 0 else {
+            if rawValue.hasPrefix("minutes-"), let m = Int(rawValue.dropFirst(8)), m > 0 {
+                self = .minutes(m)
+            } else if rawValue.hasPrefix("hours-"), let h = Int(rawValue.dropFirst(6)), h > 0 {
+                // Legacy form.
+                self = .minutes(h * 60)
+            } else {
                 return nil
             }
-            self = .hours(n)
+        }
+    }
+
+    /// Convenience for the hour-scale choices.
+    public static func hours(_ h: Int) -> PinBehavior { .minutes(h * 60) }
+
+    /// Offered on both platforms, shortest first.
+    public static let choices: [PinBehavior] = [
+        .untilNextRotation,
+        .minutes(1), .minutes(5), .minutes(10), .minutes(15), .minutes(30),
+        .minutes(60), .minutes(120),
+        .forever,
+    ]
+
+    public var displayName: String {
+        switch self {
+        case .forever: return "Until I clear it"
+        case .untilNextRotation: return "Until next rotation"
+        case .minutes(let m) where m < 60: return "For \(m) minute\(m == 1 ? "" : "s")"
+        case .minutes(let m) where m == 60: return "For 1 hour"
+        case .minutes(let m): return "For \(m / 60) hours"
         }
     }
 }
@@ -73,10 +108,21 @@ public struct AmbientPolicy: Equatable, Sendable {
         switch behavior {
         case .forever:
             return true
-        case .hours(let hours):
-            return now < pinnedAt.addingTimeInterval(Double(hours) * 3600)
+        case .minutes:
+            guard let duration = behavior.duration else { return true }
+            return now < pinnedAt.addingTimeInterval(duration)
         case .untilNextRotation:
             return now < pinnedAt.addingTimeInterval(rotationInterval)
+        }
+    }
+
+    /// When the pin lapses, or nil if it never does. Used to show the viewer
+    /// what the board is going to do next.
+    public func pinExpiry(pinnedAt: Date, behavior: PinBehavior) -> Date? {
+        switch behavior {
+        case .forever: return nil
+        case .minutes: return behavior.duration.map(pinnedAt.addingTimeInterval)
+        case .untilNextRotation: return pinnedAt.addingTimeInterval(rotationInterval)
         }
     }
 

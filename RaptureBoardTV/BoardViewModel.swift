@@ -24,6 +24,11 @@ final class BoardViewModel {
     /// attempts rather than successes stops a failing network from turning
     /// every duplicate notification into another doomed request.
     private var lastFetchAttempt: Date?
+    /// Diagnostics for how updates are arriving — instantly via push, or on the
+    /// reconcile timer. Without this it's guesswork whether push works at all.
+    private(set) var liveUpdatesRegistered = false
+    private(set) var liveUpdatesError: SyncError?
+    private(set) var pushReceivedCount = 0
     private let repository: BoardRepository
     private let cache: BoardCache
     let screenCare = ScreenCarePolicy.standard
@@ -91,6 +96,7 @@ final class BoardViewModel {
         // state the board actually finished rendering.
         coordinator.onComplete = { [weak self] in
             self?.persistCurrentBoard()
+            self?.publishStatus()
         }
     }
 
@@ -154,10 +160,28 @@ final class BoardViewModel {
     /// A change notification arrived. Debounced, because CloudKit can deliver
     /// the same change more than once and replaying a transition looks broken.
     func handleChangeNotification() async {
+        pushReceivedCount += 1
         guard refreshPolicy.shouldFetchForNotification(lastFetch: lastFetchAttempt, now: Date()) else {
             return
         }
         await refresh()
+    }
+
+    /// Tell the phone what this TV is showing and when it next changes.
+    /// Best-effort: a failure here must never disturb the board.
+    private func publishStatus() {
+        Task { [repository, ambient, coordinator] in
+            let status = BoardStatus(
+                displayedText: BoardConfiguration.standard.readableText(from: coordinator.currentCells),
+                isPinned: ambient.isPinned,
+                pinExpiresAt: ambient.pinExpiresAt,
+                lastRotationAt: ambient.lastRotationAt,
+                nextRotationAt: ambient.nextRotationAt,
+                ambientEnabled: ambient.policy.isAmbientEnabled,
+                updatedAt: Date()
+            )
+            try? await repository.publishStatus(status)
+        }
     }
 
     /// The safety net for pushes that were delayed, dropped, or never sent.
@@ -176,11 +200,34 @@ final class BoardViewModel {
     }
 
     /// Register for change notifications. Failure is not fatal — it only means
-    /// updates arrive on the reconcile interval instead of instantly.
+    /// updates arrive on the reconcile interval instead of instantly — but it
+    /// is recorded so the diagnostics can say which mode is actually in use.
     private func registerForChanges() {
         guard let cloud = repository as? CloudBoardRepository else { return }
-        Task { try? await cloud.ensureSubscription() }
+        Task { [weak self] in
+            do {
+                try await cloud.ensureSubscription()
+                self?.liveUpdatesError = nil
+                self?.liveUpdatesRegistered = true
+            } catch let error as SyncError {
+                self?.liveUpdatesError = error
+                self?.liveUpdatesRegistered = false
+            } catch {
+                self?.liveUpdatesError = .unknown(error.localizedDescription)
+                self?.liveUpdatesRegistered = false
+            }
+        }
     }
+
+    /// How updates are reaching this TV, for the diagnostics row.
+    var liveUpdatesDescription: String {
+        if let liveUpdatesError { return "Checking every \(reconcileSeconds)s — \(liveUpdatesError.shortReason)" }
+        if !liveUpdatesRegistered { return "Registering…" }
+        if pushReceivedCount > 0 { return "Instant (\(pushReceivedCount) received)" }
+        return "Registered — also checking every \(reconcileSeconds)s"
+    }
+
+    private var reconcileSeconds: Int { Int(refreshPolicy.activeReconcileInterval) }
 
     func refresh() async {
         guard !isRefreshing else { return }
@@ -320,7 +367,9 @@ final class BoardViewModel {
     }
 
     func handleScenePhaseBackground() {
-        sound.stop()
+        // Deliberately does not tear the audio engine down. tvOS suspends a
+        // background app anyway, and stopping/restarting around every trip to
+        // the Home screen is what made the board come back silent.
     }
 
     /// Whole-board luminance for burn-in mitigation (ADR-002).

@@ -16,6 +16,7 @@ struct MessageComposerView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     header
+                    boardStatusCard
                     editor
                     noticeRows
                     BoardPreviewView(draft: model.draft)
@@ -32,6 +33,7 @@ struct MessageComposerView: View {
                 AmbientSettingsView(model: model)
             }
             .task { await model.refreshAccountStatus() }
+            .task { await model.pollBoardStatus() }
         }
         .tint(BoardPalette.primaryAction)
     }
@@ -66,6 +68,55 @@ struct MessageComposerView: View {
                     .background(Circle().fill(BoardPalette.surface))
             }
             .accessibilityLabel("Ambient mode settings")
+        }
+    }
+
+    // MARK: TV status
+
+    /// What the TV is actually doing right now — what's on it, and what happens
+    /// next. Without this the phone is sending into the dark.
+    @ViewBuilder
+    private var boardStatusCard: some View {
+        if let status = model.boardStatus {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 8) {
+                        Image(systemName: status.isPinned ? "pin.fill" : "quote.opening")
+                            .font(.caption)
+                            .foregroundStyle(
+                                status.isPinned ? BoardPalette.primaryAction : BoardPalette.informational
+                            )
+                        Text(status.isStale(now: context.date) ? "TV last seen a while ago" : "On your board now")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(BoardPalette.glyph.opacity(0.6))
+                        Spacer(minLength: 0)
+                    }
+
+                    Text(status.displayedText.replacingOccurrences(of: "\n", with: " · "))
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(BoardPalette.glyph)
+                        .lineLimit(2)
+
+                    if let next = status.nextChangeDescription(now: context.date) {
+                        Text(next)
+                            .font(.caption)
+                            .foregroundStyle(BoardPalette.glyph.opacity(0.5))
+                    }
+                    if let last = status.lastRotationAt, !status.isPinned {
+                        Text("Last changed \(last.formatted(date: .omitted, time: .shortened))")
+                            .font(.caption2)
+                            .foregroundStyle(BoardPalette.glyph.opacity(0.35))
+                    }
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(BoardPalette.surface)
+                )
+                .opacity(status.isStale(now: context.date) ? 0.6 : 1)
+                .accessibilityElement(children: .combine)
+            }
         }
     }
 

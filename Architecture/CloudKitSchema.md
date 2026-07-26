@@ -42,6 +42,27 @@ That last tiebreak looks like paranoia but isn't: without a total order, two
 devices writing in the same instant can each conclude they won and the board
 never converges. It is covered by `BoardRecordTests`.
 
+## Record type: `BoardStatus`
+
+One record at **`tv-status`** in the same zone, written by the TV so the phone
+can show what is actually on screen and when it next changes.
+
+| Field | Type | Purpose |
+|---|---|---|
+| `displayedText` | String | What the board currently shows. |
+| `isPinned` | Int64 | Whether a user message holds the board. |
+| `pinExpiresAt` | Date/Time | When the pin lapses, if it does. |
+| `lastRotationAt` | Date/Time | When the ambient board last changed. |
+| `nextRotationAt` | Date/Time | When the next rotation is due. |
+| `ambientEnabled` | Int64 | Whether rotation is running. |
+| `updatedAt` | Date/Time | Freshness — the phone dims the card once this is over 5 minutes old. |
+
+Kept **separate from `Board`** deliberately. The TV writes this on every
+rotation; `Board` carries the revision that drives newest-wins. Writing both
+from the TV would have it bumping revisions and competing with the phone for
+authorship of the board. Status uses `.allKeys` (last writer wins outright)
+because it is a live readout, not history — there is nothing to merge.
+
 ## Change notifications
 
 A `CKRecordZoneSubscription` on `BoardZone` with the deterministic subscription

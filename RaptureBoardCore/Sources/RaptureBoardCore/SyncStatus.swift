@@ -28,6 +28,20 @@ public enum SyncError: Error, Equatable, Sendable {
     /// Anything not yet mapped explicitly.
     case unknown(String)
 
+    /// Two or three words for a diagnostics row, where space is tight and the
+    /// full guidance would crowd out the thing being diagnosed.
+    public var shortReason: String {
+        switch self {
+        case .noAccount: return "not signed in"
+        case .restricted: return "restricted"
+        case .accountTemporarilyUnavailable: return "iCloud unavailable"
+        case .networkUnavailable: return "offline"
+        case .serviceUnavailable: return "iCloud busy"
+        case .quotaExceeded: return "storage full"
+        case .unknown: return "push unavailable"
+        }
+    }
+
     /// Short, honest, user-facing description used by both platforms.
     public var userGuidance: String {
         switch self {

@@ -18,9 +18,24 @@ import RaptureBoardCore
 @MainActor
 final class SoundEngine {
 
-    private struct Voice {
+    private final class Voice {
         let player: AVAudioPlayerNode
         let varispeed: AVAudioUnitVarispeed
+        /// When this voice's current sample finishes.
+        ///
+        /// Occupancy is tracked by the clock rather than by `scheduleBuffer`
+        /// completion handlers. Those handlers are not guaranteed to fire for a
+        /// buffer that gets interrupted, and a single missed callback used to
+        /// leak the active count upward permanently — after enough leaks the
+        /// polyphony cap silenced everything, which is exactly why audio stopped
+        /// partway through a long reel while tiles kept flipping. Sample
+        /// durations are known exactly, so no callback is needed.
+        var busyUntil: Date = .distantPast
+
+        init(player: AVAudioPlayerNode, varispeed: AVAudioUnitVarispeed) {
+            self.player = player
+            self.varispeed = varispeed
+        }
     }
 
     private let engine = AVAudioEngine()
@@ -30,8 +45,6 @@ final class SoundEngine {
     private var bedBuffer: AVAudioPCMBuffer?
     private var bedPlayer = AVAudioPlayerNode()
 
-    private var nextVoice = 0
-    private var activeVoices = 0
     private var impactCount = 0
     private var isPrepared = false
 
@@ -75,29 +88,51 @@ final class SoundEngine {
         engine.connect(bedPlayer, to: engine.mainMixerNode, format: bedBuffer?.format ?? format)
 
         isPrepared = true
+        observeInterruptions()
         startEngine()
     }
 
-    /// Release the audio hardware while the board isn't frontmost. The graph
-    /// and decoded buffers are kept — `isPrepared` means "built", not
-    /// "running", so returning to the app restarts rather than rebuilds.
+    /// Tear down for good (the board is going away).
+    ///
+    /// Deliberately *not* called when the app merely goes to the background.
+    /// Stopping and restarting the engine around every trip to the Home screen
+    /// proved fragile — the restart can fail quietly and leave the board
+    /// looking alive but silent. tvOS suspends a background app anyway, so
+    /// there is nothing to gain by tearing down first.
     func stop() {
         guard isPrepared else { return }
         engine.stop()
-        #if !os(macOS)
-        try? AVAudioSession.sharedInstance().setActive(false)
-        #endif
+        voices.forEach { $0.busyUntil = .distantPast }
     }
 
-    /// Restart after backgrounding or an interruption from another app.
+    /// Make the engine playable again. Idempotent and safe to call on every
+    /// foreground, whether or not anything actually went wrong.
     func resumeAfterInterruption() {
-        // If the graph was never built (or failed to build), build it now.
         guard isPrepared else {
+            // Never built, or the build failed. Try again now.
             prepare()
             return
         }
-        guard !engine.isRunning else { return }
-        startEngine()
+        // The session is deactivated for us while another app holds audio, and
+        // player nodes stop with the engine, so both need restoring — checking
+        // isRunning alone is not enough.
+        if !engine.isRunning {
+            startEngine()
+        } else {
+            configureSession()
+            restartPlayers()
+        }
+        voices.forEach { $0.busyUntil = .distantPast }
+    }
+
+    /// A node that isn't playing silently swallows every buffer scheduled onto
+    /// it, so this is what actually keeps the board audible after an
+    /// interruption.
+    private func restartPlayers() {
+        for voice in voices where !voice.player.isPlaying {
+            voice.player.play()
+        }
+        if !bedPlayer.isPlaying { bedPlayer.play() }
     }
 
     /// Bring the engine up and put every player node back into playback.
@@ -111,11 +146,29 @@ final class SoundEngine {
         do {
             engine.prepare()
             try engine.start()
-            voices.forEach { $0.player.play() }
-            bedPlayer.play()
+            restartPlayers()
         } catch {
             // Audio is a nicety; never take the board down with it.
         }
+    }
+
+    /// Another app took the audio session (Siri, a video, AirPlay). The system
+    /// tells us when it ends; without this the board stays silent until the
+    /// next foreground.
+    private func observeInterruptions() {
+        #if !os(macOS)
+        NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification,
+            object: AVAudioSession.sharedInstance(),
+            queue: .main
+        ) { [weak self] note in
+            guard
+                let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                AVAudioSession.InterruptionType(rawValue: raw) == .ended
+            else { return }
+            Task { @MainActor in self?.resumeAfterInterruption() }
+        }
+        #endif
     }
 
     private func configureSession() {
@@ -166,24 +219,30 @@ final class SoundEngine {
     func impact() {
         guard isEnabled, isReadyToPlay else { return }
         guard !clickBuffers.isEmpty, !voices.isEmpty else { return }
-        guard policy.canStartVoice(active: activeVoices) else { return }
+
+        let now = Date()
+        let active = voices.reduce(into: 0) { count, voice in
+            if voice.busyUntil > now { count += 1 }
+        }
+        guard policy.canStartVoice(active: active) else { return }
+        // Reuse the voice that has been free longest, so a still-ringing tail
+        // is never cut off while an idle voice sits unused.
+        guard let voice = voices.filter({ $0.busyUntil <= now }).min(by: { $0.busyUntil < $1.busyUntil })
+        else { return }
 
         let strike = policy.strike(step: impactCount)
         impactCount &+= 1
 
-        let voice = voices[nextVoice % voices.count]
-        nextVoice = (nextVoice + 1) % voices.count
         let buffer = clickBuffers[min(strike.sampleIndex, clickBuffers.count - 1)]
 
         voice.varispeed.rate = strike.rate
         voice.player.volume = strike.gain
 
-        activeVoices += 1
-        voice.player.scheduleBuffer(buffer, at: nil, options: .interrupts) { [weak self] in
-            Task { @MainActor in
-                self?.activeVoices = max(0, (self?.activeVoices ?? 1) - 1)
-            }
-        }
+        // Playing faster shortens the sample proportionally.
+        let seconds = Double(buffer.frameLength) / buffer.format.sampleRate / Double(strike.rate)
+        voice.busyUntil = now.addingTimeInterval(seconds)
+
+        voice.player.scheduleBuffer(buffer, at: nil, options: .interrupts, completionHandler: nil)
     }
 
     private func playBed() {

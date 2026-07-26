@@ -20,9 +20,13 @@ public struct RefreshPolicy: Equatable, Sendable {
     /// were dropped, delayed, or never sent.
     public var activeReconcileInterval: TimeInterval
 
+    /// 10 s rather than the 20–30 s the guide suggests as a floor: a board
+    /// plugged into mains power fetching one small record is cheap, and when
+    /// push doesn't arrive this interval *is* the delivery time. Halving it
+    /// halves the worst case a viewer actually experiences.
     public init(
         debounceInterval: TimeInterval = 2,
-        activeReconcileInterval: TimeInterval = 20
+        activeReconcileInterval: TimeInterval = 10
     ) {
         self.debounceInterval = debounceInterval
         self.activeReconcileInterval = activeReconcileInterval

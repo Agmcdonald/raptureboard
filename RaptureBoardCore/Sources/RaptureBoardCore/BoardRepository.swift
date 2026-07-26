@@ -21,6 +21,10 @@ public protocol BoardRepository: Sendable {
     /// Clear the board back to ambient rotation.
     @discardableResult
     func clearActiveBoard() async throws -> BoardRecord
+    /// What the TV is currently showing, if it has reported recently.
+    func fetchStatus() async throws -> BoardStatus?
+    /// Publish what this device is showing. Called by the TV only.
+    func publishStatus(_ status: BoardStatus) async throws
 }
 
 /// Development and preview stand-in. Keeps the record in memory and can be told
@@ -85,6 +89,12 @@ public actor InMemoryBoardRepository: BoardRepository {
             rotationSeconds: record?.rotationSeconds ?? 15 * 60
         )
     }
+
+    private var status: BoardStatus?
+
+    public func fetchStatus() async throws -> BoardStatus? { status }
+
+    public func publishStatus(_ status: BoardStatus) async throws { self.status = status }
 
     private func takeError() -> SyncError? {
         defer { nextError = nil }
