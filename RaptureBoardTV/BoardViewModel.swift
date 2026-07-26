@@ -29,15 +29,24 @@ final class BoardViewModel {
     private(set) var liveUpdatesRegistered = false
     private(set) var liveUpdatesError: SyncError?
     private(set) var pushReceivedCount = 0
+    /// When settings were last changed on this TV.
+    private var settingsChangedLocallyAt: Date?
+    /// How long a local settings change outranks incoming ones.
+    private static let localSettingsGrace: TimeInterval = 20
     private let repository: BoardRepository
     private let cache: BoardCache
     let screenCare = ScreenCarePolicy.standard
     let coordinator = BoardTransitionCoordinator()
     private let sound = SoundEngine()
 
-    /// Client revision of what's on screen. Milestone 9 replaces this with the
-    /// server-backed revision; until then it only has to increase locally.
-    private var revision: Int64 = 0
+    /// The revision of the last CloudKit record applied.
+    ///
+    /// Only ever set from a record or the cache. It deliberately does *not*
+    /// count local ambient rotations: doing so used to inflate it past the
+    /// server's revision, after which every incoming message compared as stale
+    /// and was silently discarded. A board rotating every 30 seconds outran the
+    /// server within minutes and simply stopped accepting messages.
+    private var serverRevision: Int64 = 0
     /// True when the board on screen came from cache rather than the network,
     /// so the status line stays honest about what the viewer is looking at.
     private(set) var isShowingCachedBoard = false
@@ -114,7 +123,7 @@ final class BoardViewModel {
         if let cached = cache.load(), let cells = cached.cells() {
             coordinator.setImmediately(cells)
             accessibilityText = BoardConfiguration.standard.readableText(from: cells)
-            revision = cached.revision
+            serverRevision = cached.revision
             isShowingCachedBoard = true
         } else {
             // Fresh install: an ambient quote appears at once, so the TV is
@@ -150,7 +159,6 @@ final class BoardViewModel {
     private func showAmbient(_ quote: Quote) {
         let board = formatter.format(quote.boardText, options: formatOptions)
         guard board.flatCells != coordinator.currentCells else { return }
-        revision += 1
         coordinator.apply(board)
         accessibilityText = board.accessibilityText
         isShowingCachedBoard = false
@@ -252,10 +260,11 @@ final class BoardViewModel {
     private func apply(_ record: BoardRecord) {
         applyAmbientSettings(from: record)
 
-        // Older or equal revisions are stale — the board already shows
-        // something at least as new.
-        guard record.revision >= revision else { return }
-        revision = record.revision
+        // Strictly newer only. An equal revision means we have already applied
+        // this record, and re-applying would drag a pinned message back over
+        // whatever ambient rotated to since.
+        guard record.revision > serverRevision else { return }
+        serverRevision = record.revision
 
         // Empty content means the user cleared the board; hand it back to
         // ambient rotation rather than showing 132 blank tiles.
@@ -270,6 +279,12 @@ final class BoardViewModel {
     /// unless something actually changed, so a routine fetch never resets the
     /// clock on the quote currently showing.
     private func applyAmbientSettings(from record: BoardRecord) {
+        // A local change made moments ago wins: a fetch already in flight when
+        // the viewer pressed a button carries the values they just replaced.
+        if let changedAt = settingsChangedLocallyAt,
+           Date().timeIntervalSince(changedAt) < Self.localSettingsGrace {
+            return
+        }
         if ambient.policy.isAmbientEnabled != record.ambientEnabled {
             ambient.policy.isAmbientEnabled = record.ambientEnabled
         }
@@ -294,7 +309,6 @@ final class BoardViewModel {
         // resending the same message renews its hold on the board.
         ambient.pinUserMessage()
         guard formatted.flatCells != coordinator.currentCells else { return }
-        revision += 1
         coordinator.apply(formatted)
         accessibilityText = formatted.accessibilityText
         isShowingCachedBoard = false
@@ -306,7 +320,7 @@ final class BoardViewModel {
     private func persistCurrentBoard() {
         let state = CachedBoardState(
             content: String(coordinator.currentCells),
-            revision: revision,
+            revision: serverRevision,
             updatedAt: Date()
         )
         // The cache is an optimisation; tvOS may purge it at any time and a
@@ -316,20 +330,22 @@ final class BoardViewModel {
 
     // MARK: - Settings changed on the TV itself
 
-    /// These persist locally and take effect immediately. They are not written
-    /// back to CloudKit: a change made on one TV shouldn't silently retune
-    /// another screen elsewhere in the house, and the phone remains the place
-    /// where household-wide settings are set.
+    /// These take effect immediately, persist locally, **and** are pushed to
+    /// CloudKit so the phone agrees. Settings changed in either place win in
+    /// both — a setting that silently reverted on the next fetch was worse than
+    /// either device being authoritative.
 
     func setAmbientEnabled(_ enabled: Bool) {
         ambient.policy.isAmbientEnabled = enabled
         UserDefaults.standard.set(enabled, forKey: "tvAmbientEnabled")
         if enabled { ambient.rotateSoon() }
+        pushSettings()
     }
 
     func setRotationInterval(seconds: Int) {
         ambient.policy.rotationInterval = TimeInterval(seconds)
         UserDefaults.standard.set(seconds, forKey: "tvRotationSeconds")
+        pushSettings()
     }
 
     func toggleCategory(_ category: QuoteCategory) {
@@ -344,6 +360,22 @@ final class BoardViewModel {
         // Show something from the new selection rather than waiting out the
         // current interval.
         if !categories.isEmpty { ambient.rotateSoon() }
+        pushSettings()
+    }
+
+    /// Publish this TV's settings, and hold off applying remote settings
+    /// briefly. Without that pause an in-flight fetch carrying the old values
+    /// would land a moment later and undo what the viewer just chose.
+    private func pushSettings() {
+        settingsChangedLocallyAt = Date()
+        Task { [repository, ambient] in
+            try? await repository.updateAmbientSettings(
+                pinBehavior: ambient.pinBehavior,
+                ambientEnabled: ambient.policy.isAmbientEnabled,
+                ambientCategories: ambient.categories,
+                rotationSeconds: Int(ambient.policy.rotationInterval)
+            )
+        }
     }
 
     private func restoreLocalAmbientSettings() {

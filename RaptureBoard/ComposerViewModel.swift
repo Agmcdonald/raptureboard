@@ -71,6 +71,7 @@ final class ComposerViewModel {
 
     /// What the TV reports it is showing. Nil when it has never reported.
     private(set) var boardStatus: BoardStatus?
+    private(set) var settingsSyncState: SendState = .idle
 
     func refreshAccountStatus() async {
         accountError = await repository.accountStatus()
@@ -78,6 +79,37 @@ final class ComposerViewModel {
 
     func refreshBoardStatus() async {
         boardStatus = try? await repository.fetchStatus()
+    }
+
+    /// Push settings to the board. Called when the settings sheet is dismissed
+    /// rather than on every toggle, so dragging a picker doesn't write once per
+    /// intermediate value.
+    func commitAmbientSettings() async {
+        settingsSyncState = .saving
+        do {
+            try await repository.updateAmbientSettings(
+                pinBehavior: pinBehavior,
+                ambientEnabled: ambientEnabled,
+                ambientCategories: categories,
+                rotationSeconds: rotationSeconds
+            )
+            settingsSyncState = .saved(at: Date())
+            await refreshBoardStatus()
+        } catch let error as SyncError {
+            settingsSyncState = .failed(error)
+        } catch {
+            settingsSyncState = .failed(.unknown(error.localizedDescription))
+        }
+    }
+
+    /// Pull settings the TV may have changed, so the sheet opens showing what
+    /// is actually in force rather than this phone's last known values.
+    func loadRemoteSettings() async {
+        guard let record = try? await repository.fetchActiveBoard() else { return }
+        pinBehavior = record.pinBehavior
+        ambientEnabled = record.ambientEnabled
+        rotationSeconds = record.rotationSeconds
+        if !record.ambientCategories.isEmpty { categories = record.ambientCategories }
     }
 
     /// Poll the TV's status while the composer is on screen, so "next quote in

@@ -30,7 +30,10 @@ struct BoardScreen: View {
                 .padding(.horizontal, 48)
                 .padding(.vertical, 32)
             }
-            .buttonStyle(.plain)
+            // No focus chrome at all: the board must look like a board, not a
+            // focused control with a white plate behind it.
+            .buttonStyle(InvisibleFocusButtonStyle())
+            .focusEffectDisabled()
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(accessibilityLabel)
             .accessibilityHint("Opens board settings")

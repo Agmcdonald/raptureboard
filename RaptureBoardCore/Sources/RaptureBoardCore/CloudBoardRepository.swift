@@ -164,6 +164,41 @@ public actor CloudBoardRepository: BoardRepository {
         )
     }
 
+    /// Write only the ambient settings fields.
+    ///
+    /// Content and `revision` are left untouched, which is the whole point:
+    /// either device can change how the board behaves without appearing to
+    /// author a new message and without disturbing newest-wins. `.changedKeys`
+    /// means the untouched fields are not even sent.
+    public func updateAmbientSettings(
+        pinBehavior: PinBehavior,
+        ambientEnabled: Bool,
+        ambientCategories: Set<QuoteCategory>,
+        rotationSeconds: Int
+    ) async throws {
+        if let accountError = await accountStatus() { throw accountError }
+        try await ensureZone()
+
+        // No record yet means nothing has ever been sent; there is no board
+        // whose settings could be changed.
+        guard let ckRecord = try? await database.record(for: recordID) else { return }
+        ckRecord["pinBehavior"] = pinBehavior.rawValue
+        ckRecord["ambientEnabled"] = Int64(ambientEnabled ? 1 : 0)
+        ckRecord["rotationSeconds"] = Int64(rotationSeconds)
+        ckRecord["rotationMinutes"] = Int64(max(1, Int((Double(rotationSeconds) / 60).rounded(.up))))
+        let sorted = ambientCategories.map(\.rawValue).sorted()
+        ckRecord["ambientCategories"] = (try? JSONEncoder().encode(sorted))
+            .flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+
+        do {
+            _ = try await database.modifyRecords(
+                saving: [ckRecord], deleting: [], savePolicy: .changedKeys
+            )
+        } catch {
+            throw SyncError(mapping: error)
+        }
+    }
+
     // MARK: Status
 
     private var statusRecordID: CKRecord.ID {

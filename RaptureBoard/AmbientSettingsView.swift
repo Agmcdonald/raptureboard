@@ -29,9 +29,17 @@ struct AmbientSettingsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    Button("Done") {
+                        // Apply on Done rather than on every toggle, so
+                        // dragging a picker doesn't write once per value.
+                        Task { await model.commitAmbientSettings() }
+                        dismiss()
+                    }
                 }
             }
+            // Open showing what's actually in force, including anything changed
+            // on the TV itself.
+            .task { await model.loadRemoteSettings() }
         }
         .tint(BoardPalette.primaryAction)
     }

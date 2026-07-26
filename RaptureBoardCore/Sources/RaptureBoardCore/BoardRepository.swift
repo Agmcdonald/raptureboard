@@ -21,6 +21,15 @@ public protocol BoardRepository: Sendable {
     /// Clear the board back to ambient rotation.
     @discardableResult
     func clearActiveBoard() async throws -> BoardRecord
+    /// Change ambient settings without touching the board's content or
+    /// revision, so either device can adjust them without competing for
+    /// authorship of what's displayed.
+    func updateAmbientSettings(
+        pinBehavior: PinBehavior,
+        ambientEnabled: Bool,
+        ambientCategories: Set<QuoteCategory>,
+        rotationSeconds: Int
+    ) async throws
     /// What the TV is currently showing, if it has reported recently.
     func fetchStatus() async throws -> BoardStatus?
     /// Publish what this device is showing. Called by the TV only.
@@ -88,6 +97,20 @@ public actor InMemoryBoardRepository: BoardRepository {
             ambientCategories: record?.ambientCategories ?? [.books, .people, .proverbs],
             rotationSeconds: record?.rotationSeconds ?? 15 * 60
         )
+    }
+
+    public func updateAmbientSettings(
+        pinBehavior: PinBehavior,
+        ambientEnabled: Bool,
+        ambientCategories: Set<QuoteCategory>,
+        rotationSeconds: Int
+    ) async throws {
+        guard var record else { return }
+        record.pinBehavior = pinBehavior
+        record.ambientEnabled = ambientEnabled
+        record.ambientCategories = ambientCategories
+        record.rotationSeconds = rotationSeconds
+        self.record = record
     }
 
     private var status: BoardStatus?

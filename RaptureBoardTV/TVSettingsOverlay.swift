@@ -34,6 +34,10 @@ struct TVSettingsOverlay: View {
             .background(
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
                     .fill(BoardPalette.surface)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 24, style: .continuous)
+                            .strokeBorder(BoardPalette.glyph.opacity(0.08), lineWidth: 1)
+                    )
             )
             .padding(.trailing, 60)
             .padding(.vertical, 60)
@@ -81,8 +85,8 @@ struct TVSettingsOverlay: View {
                 Task { await model.refresh() }
             } label: {
                 Label(model.isRefreshing ? "Refreshing…" : "Refresh Now", systemImage: "arrow.clockwise")
-                    .frame(maxWidth: .infinity)
             }
+            .buttonStyle(BoardMenuButtonStyle())
             .disabled(model.isRefreshing)
         }
     }
@@ -92,9 +96,21 @@ struct TVSettingsOverlay: View {
     private var ambientSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             sectionTitle("AMBIENT MODE")
-            Toggle(isOn: ambientEnabledBinding) {
-                Text("Rotate quotes when idle")
+            Button {
+                model.setAmbientEnabled(!model.ambient.policy.isAmbientEnabled)
+            } label: {
+                HStack {
+                    Text("Rotate quotes when idle")
+                    Spacer(minLength: 0)
+                    Text(model.ambient.policy.isAmbientEnabled ? "On" : "Off")
+                        .foregroundStyle(
+                            model.ambient.policy.isAmbientEnabled
+                                ? BoardPalette.connected : BoardPalette.glyph.opacity(0.5)
+                        )
+                }
             }
+            .buttonStyle(BoardMenuButtonStyle(isSelected: model.ambient.policy.isAmbientEnabled))
+            .accessibilityValue(model.ambient.policy.isAmbientEnabled ? "On" : "Off")
             Text("Messages you send always take priority and stay until cleared.")
                 .font(.footnote)
                 .foregroundStyle(BoardPalette.glyph.opacity(0.55))
@@ -143,8 +159,8 @@ struct TVSettingsOverlay: View {
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(count == 0 ? .orange : BoardPalette.glyph.opacity(0.45))
             }
-            .frame(maxWidth: .infinity)
         }
+        .buttonStyle(BoardMenuButtonStyle(isSelected: selected))
         .accessibilityValue(selected ? "Selected" : "Not selected")
     }
 
@@ -166,11 +182,14 @@ struct TVSettingsOverlay: View {
         return Button {
             model.setRotationInterval(seconds: seconds)
         } label: {
-            Text(AmbientPolicy.intervalLabel(seconds: seconds))
-                .font(.callout)
-                .frame(maxWidth: .infinity)
-                .foregroundStyle(selected ? BoardPalette.primaryAction : BoardPalette.glyph)
+            HStack(spacing: 8) {
+                if selected {
+                    Image(systemName: "checkmark").font(.caption)
+                }
+                Text(AmbientPolicy.intervalLabel(seconds: seconds))
+            }
         }
+        .buttonStyle(BoardMenuButtonStyle(isSelected: selected))
         .accessibilityValue(selected ? "Selected" : "Not selected")
     }
 
@@ -179,12 +198,23 @@ struct TVSettingsOverlay: View {
     private var soundSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             sectionTitle("SOUND")
-            Toggle(isOn: $model.soundEnabled) {
-                Label(
-                    "Mechanical sound",
-                    systemImage: model.soundEnabled ? "speaker.wave.2" : "speaker.slash"
-                )
+            Button {
+                model.soundEnabled.toggle()
+            } label: {
+                HStack {
+                    Label(
+                        "Mechanical sound",
+                        systemImage: model.soundEnabled ? "speaker.wave.2" : "speaker.slash"
+                    )
+                    Spacer(minLength: 0)
+                    Text(model.soundEnabled ? "On" : "Off")
+                        .foregroundStyle(
+                            model.soundEnabled ? BoardPalette.connected : BoardPalette.glyph.opacity(0.5)
+                        )
+                }
             }
+            .buttonStyle(BoardMenuButtonStyle(isSelected: model.soundEnabled))
+            .accessibilityValue(model.soundEnabled ? "On" : "Off")
         }
     }
 
