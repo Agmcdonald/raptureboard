@@ -94,14 +94,16 @@ public final class BoardTransitionCoordinator {
     ///
     /// `silent` is for content paths that must not sound — `.blank` via the
     /// schedule is the only caller today. It suppresses `onTransitionStart`
-    /// (and every tile's impact click) and, unlike an ordinary apply, starts
-    /// every changed tile at once rather than cascading them in a staggered
-    /// wave: a board going dark quietly has no clacking to sequence, and
-    /// starting all of them synchronously lets a caller that already knows
-    /// what the board is committed to (`tiles.map(\.target)`) observe that
-    /// immediately, without waiting on the wave to catch up. The default
-    /// keeps every existing call site's behaviour — sound included —
-    /// byte-for-byte identical to before this parameter existed.
+    /// (and every tile's impact click) and skips the staggered cascade
+    /// between groups — a board going dark quietly has no clacking to
+    /// sequence — but still admits tiles through the same `maxConcurrent`
+    /// cap as an ordinary apply, since `.blank` changes nearly every tile at
+    /// once and the cap exists to protect frame rate regardless of sound.
+    /// `currentCells` (below) still updates synchronously either way, so a
+    /// caller can observe the board's new *intent* immediately even though
+    /// individual tiles admit gradually. The default path keeps every
+    /// existing call site's behaviour — sound included — byte-for-byte
+    /// identical to before this parameter existed.
     public func apply(_ target: [Character], silent: Bool = false) {
         let normalized = normalizedLength(target).map(Self.renderable)
 
@@ -133,51 +135,45 @@ public final class BoardTransitionCoordinator {
         }
 
         if silent {
-            // Every affected tile starts its journey immediately and
-            // silently — `setTargetSilently` records `target` synchronously,
-            // so the board's new content is observable the instant this
-            // call returns, before any of the flips actually settle.
-            for step in transition.steps {
-                tiles[step.index].setTargetSilently(step.to)
-            }
+            // Silent skips the staggered wave — a board going dark quietly
+            // has no clacking to sequence — but still honours `maxConcurrent`
+            // via the same admission mechanism as the ordinary path, just
+            // with the inter-group pause at zero. `.blank` changes nearly
+            // every tile at once; starting all of them in one main-actor
+            // turn was the frame-rate cap's exact reason for existing.
             scheduleTask = Task { [weak self] in
-                await self?.waitForSettle(transition)
+                await self?.run(transition, silent: true)
             }
             return
         }
 
         onTransitionStart?(transition.changedCount)
         scheduleTask = Task { [weak self] in
-            await self?.run(transition)
+            await self?.run(transition, silent: false)
         }
     }
 
-    /// Waits for every tile touched by a silent apply to settle, then
-    /// announces completion exactly like the staggered wave does.
-    private func waitForSettle(_ transition: BoardTransition) async {
-        for step in transition.steps {
-            if Task.isCancelled { return }
-            await waitUntilSettled(tiles[step.index])
-        }
-        if Task.isCancelled { return }
-        scheduleTask = nil
-        onComplete?()
-    }
-
-    private func run(_ transition: BoardTransition) async {
+    /// `silent` uses `setTargetSilently` instead of `setTarget` and skips the
+    /// stagger pause between cascade groups; the concurrency cap and
+    /// completion draining are identical either way.
+    private func run(_ transition: BoardTransition, silent: Bool) async {
         activeCount = 0
         var lastGroup = -1
 
         for step in transition.steps {
             if Task.isCancelled { return }
 
-            // Wave: pause between cascade groups.
-            let group = step.order / max(groupSize, 1)
-            if group != lastGroup {
-                if lastGroup >= 0 {
-                    try? await Task.sleep(for: .seconds(stagger))
+            // Wave: pause between cascade groups. Silent has no wave to
+            // sequence, so this is skipped entirely rather than staggered
+            // with a zero-length sleep.
+            if !silent {
+                let group = step.order / max(groupSize, 1)
+                if group != lastGroup {
+                    if lastGroup >= 0 {
+                        try? await Task.sleep(for: .seconds(stagger))
+                    }
+                    lastGroup = group
                 }
-                lastGroup = group
             }
 
             // Concurrency cap: wait for a slot.
@@ -189,7 +185,11 @@ public final class BoardTransitionCoordinator {
 
             let tile = tiles[step.index]
             activeCount += 1
-            tile.setTarget(step.to)
+            if silent {
+                tile.setTargetSilently(step.to)
+            } else {
+                tile.setTarget(step.to)
+            }
             Task { [weak self] in
                 await self?.waitUntilSettled(tile)
                 self?.activeCount -= 1

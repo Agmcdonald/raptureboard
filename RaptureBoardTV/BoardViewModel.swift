@@ -77,6 +77,16 @@ final class BoardViewModel {
     /// A `.show` or `.blank` rule holds the board until the next transition,
     /// or ambient rotation would replace it within a minute.
     private var isScheduledMessageShowing = false
+    /// True while the transition currently in flight is schedule-driven, so
+    /// `onComplete` knows not to persist it. The cache must keep holding
+    /// what a human sent — a relaunch restores that and lets
+    /// `evaluateSchedule()` re-derive the scheduled state from the rules,
+    /// rather than the cache freezing whatever the schedule last drew and
+    /// silently outranking the record's real content after a relaunch.
+    /// Every call site that applies content to the coordinator sets this
+    /// explicitly, since a superseded apply's `onComplete` never fires and
+    /// only the most recently applied one's intent should win.
+    private var suppressNextPersist = false
 
     /// Shared with the iPhone composer's preview so the two can never disagree
     /// about layout (Milestone 8 definition of done).
@@ -111,10 +121,17 @@ final class BoardViewModel {
             sound.impact()
         }
         // Persist only once the board has settled, so the cache always holds a
-        // state the board actually finished rendering.
+        // state the board actually finished rendering — unless that state
+        // was drawn by the schedule rather than sent by a human; see
+        // `suppressNextPersist`.
         coordinator.onComplete = { [weak self] in
-            self?.persistCurrentBoard()
-            self?.publishStatus()
+            guard let self else { return }
+            if self.suppressNextPersist {
+                self.suppressNextPersist = false
+            } else {
+                self.persistCurrentBoard()
+            }
+            self.publishStatus()
         }
     }
 
@@ -140,14 +157,16 @@ final class BoardViewModel {
             // because on a genuine first run the flip *is* the introduction.
             let first = ambient.firstQuote()
             let board = formatter.format(first?.boardText ?? Self.fallbackText, options: formatOptions)
+            suppressNextPersist = false
             coordinator.apply(board)
             accessibilityText = board.accessibilityText
         }
         lastContentChange = Date()
-        // A TV switched on mid-window (e.g. during a `.blank` overnight rule)
-        // must land in the right state immediately, not wait for the first
-        // rotation tick.
-        evaluateSchedule()
+        // Not `evaluateSchedule()`: `schedule` is still `.empty` here — it is
+        // only populated once a record is applied, and the schedule itself
+        // is not cached. `apply(_ record:)` evaluates it as soon as the
+        // rules are actually known, which for a cached launch is as early as
+        // the first `refresh()` completes, not this cache-load step.
         startRotation()
         startDecoration()
         startReconciliation()
@@ -220,6 +239,7 @@ final class BoardViewModel {
     private func showAmbient(_ quote: Quote) {
         let board = formatter.format(quote.boardText, options: formatOptions)
         guard board.flatCells != coordinator.currentCells else { return }
+        suppressNextPersist = false
         coordinator.apply(board)
         accessibilityText = board.accessibilityText
         isShowingCachedBoard = false
@@ -323,6 +343,13 @@ final class BoardViewModel {
         applyAmbientSettings(from: record)
         schedule = record.schedule
 
+        // Evaluate the schedule as soon as the rules are known, on every
+        // path out of this function — including the early returns below —
+        // rather than waiting for the next rotation tick (up to 5s away).
+        // This is what actually lands a TV switched on mid-blank-window in
+        // the right state immediately.
+        defer { evaluateSchedule() }
+
         // Strictly newer only. An equal revision means we have already applied
         // this record, and re-applying would drag a pinned message back over
         // whatever ambient rotated to since.
@@ -394,6 +421,9 @@ final class BoardViewModel {
             ambient.pinUserMessage()
         }
         guard formatted.flatCells != coordinator.currentCells else { return }
+        // A human-sent message belongs in the cache; the schedule's own
+        // `.show` (pinning: false) must not overwrite what a human sent.
+        suppressNextPersist = !pinning
         coordinator.apply(formatted)
         accessibilityText = formatted.accessibilityText
         isShowingCachedBoard = false
@@ -403,12 +433,43 @@ final class BoardViewModel {
     /// Re-evaluated on the rotation tick, on record change, and on foreground.
     /// Never fires like an alarm — it asks what should be showing now, which is
     /// why a TV switched on mid-window lands in the right state.
+    ///
+    /// `isScheduledMessageShowing` and `ambient.scheduledCategories` are
+    /// *derived* here from `schedule.activeRule(at:)` on every call, not
+    /// latched by whichever rule last fired: a rule that gets deleted or
+    /// disabled must release its hold the very next evaluation, not linger
+    /// until some other rule happens to fire and clear it. The one exception
+    /// is a pin — a hand-sent message legitimately holds the board, so a pin
+    /// leaves the existing hold state untouched rather than releasing it.
     private func evaluateSchedule(now: Date = Date()) {
+        if !ambient.isPinned {
+            switch schedule.activeRule(at: now, calendar: .current)?.action {
+            case .show, .blank:
+                ambient.scheduledCategories = nil
+                isScheduledMessageShowing = true
+            case .ambient(let categories):
+                ambient.scheduledCategories = categories
+                isScheduledMessageShowing = false
+            case nil:
+                // No rule governs `now` — release any hold a since-deleted or
+                // since-disabled rule left behind. This is the fix: previously
+                // these two flags were only ever cleared by another rule
+                // firing, so deleting the rule that set them left the board
+                // stuck (rotation guarded at `startRotation()` by
+                // `isScheduledMessageShowing`, the quote pool narrowed by
+                // `ambient.scheduledCategories`) with no rule left to clear it.
+                ambient.scheduledCategories = nil
+                isScheduledMessageShowing = false
+            }
+        }
+
+        // Distinct from the derivation above: this only fires the *transition*
+        // for a newly-active occurrence, deduplicated via
+        // `lastAppliedOccurrence` so re-evaluating an already-applied rule
+        // (e.g. every rotation tick while it stays active) doesn't replay it.
         guard let decision = scheduleApplication.decide(
             schedule: schedule, now: now, isPinned: ambient.isPinned
-        ) else { return }
-
-        guard case .apply(let rule, let occurrence) = decision else { return }
+        ), case .apply(let rule, let occurrence) = decision else { return }
         scheduleApplication.lastAppliedOccurrence = occurrence
 
         switch rule.action {
@@ -417,22 +478,21 @@ final class BoardViewModel {
             // the record that stores it, and the phone must not report a
             // scheduled message as one someone sent. Not pinned either — see
             // `show(_:pinning:)` — only `isScheduledMessageShowing` holds it.
-            ambient.scheduledCategories = nil
-            isScheduledMessageShowing = true
             show(text, pinning: false)
 
-        case .ambient(let categories):
-            ambient.scheduledCategories = categories
-            isScheduledMessageShowing = false
+        case .ambient:
             ambient.rotateSoon(now: now)
 
         case .blank:
-            ambient.scheduledCategories = nil
-            isScheduledMessageShowing = true
+            // VoiceOver must not announce the previous message over an empty
+            // board — every other content path updates this; `.blank` was
+            // the one omission.
+            accessibilityText = ""
             // Silent: a board clacking to black at 11pm is the wrong behaviour,
             // and going dark is the one action whose purpose is getting out of
             // the way. Uses the silent path added in Step 5 — `applyDecoration`
             // is for colour and deliberately skips message tiles.
+            suppressNextPersist = true
             coordinator.apply(
                 Array(repeating: Character(" "), count: coordinator.configuration.cellCount),
                 silent: true
