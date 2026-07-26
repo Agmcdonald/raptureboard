@@ -28,7 +28,14 @@ struct CloudKitMappingTests {
             ambientEnabled: false,
             ambientCategories: [.books, .proverbs],
             rotationSeconds: 30 * 60,
-            soundEnabled: true
+            soundEnabled: true,
+            schedule: Schedule(rules: [
+                ScheduleRule(
+                    id: UUID(uuidString: "00000000-0000-0000-0000-0000000000AA")!,
+                    recurrence: .daily(days: .weekdays, minuteOfDay: 7 * 60),
+                    action: .show("TRASH DAY")
+                )
+            ])
         )
     }
 
