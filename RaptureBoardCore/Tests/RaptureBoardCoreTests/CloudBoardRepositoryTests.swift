@@ -68,7 +68,7 @@ struct CloudKitMappingTests {
         let decoded = CloudBoardRepository.decode(ck)
         #expect(decoded?.content == "HELLO")
         #expect(decoded?.revision == 0)
-        #expect(decoded?.pinBehavior == .forever)
+        #expect(decoded?.pinBehavior == .defaultBehavior)
         #expect(decoded?.ambientEnabled == true)
         #expect(decoded?.rotationSeconds == 15 * 60)
         #expect(decoded?.soundEnabled == nil)

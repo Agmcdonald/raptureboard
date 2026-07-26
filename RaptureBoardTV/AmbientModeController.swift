@@ -36,7 +36,7 @@ final class AmbientModeController {
     init(
         policy: AmbientPolicy = .standard,
         categories: Set<QuoteCategory> = Set(QuoteCategory.allCases),
-        pinBehavior: PinBehavior = .forever,
+        pinBehavior: PinBehavior = .defaultBehavior,
         now: Date = Date()
     ) {
         // A missing or unreadable catalog must not take the board down; the

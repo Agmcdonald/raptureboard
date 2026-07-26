@@ -94,7 +94,7 @@ public actor InMemoryBoardRepository: BoardRepository {
     public func clearActiveBoard() async throws -> BoardRecord {
         try await saveActiveBoard(
             content: "",
-            pinBehavior: record?.pinBehavior ?? .forever,
+            pinBehavior: record?.pinBehavior ?? .defaultBehavior,
             ambientEnabled: record?.ambientEnabled ?? true,
             ambientCategories: record?.ambientCategories ?? [.books, .people, .proverbs],
             rotationSeconds: record?.rotationSeconds ?? 15 * 60

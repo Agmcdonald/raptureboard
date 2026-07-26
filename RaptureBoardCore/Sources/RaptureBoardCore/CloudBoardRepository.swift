@@ -157,7 +157,7 @@ public actor CloudBoardRepository: BoardRepository {
         let existing = try await fetchActiveBoard()
         return try await saveActiveBoard(
             content: "",
-            pinBehavior: existing?.pinBehavior ?? .forever,
+            pinBehavior: existing?.pinBehavior ?? .defaultBehavior,
             ambientEnabled: existing?.ambientEnabled ?? true,
             ambientCategories: existing?.ambientCategories ?? [.books, .people, .proverbs],
             rotationSeconds: existing?.rotationSeconds ?? 15 * 60
@@ -332,7 +332,7 @@ public actor CloudBoardRepository: BoardRepository {
                 ?? Date(timeIntervalSince1970: 0),
             writerDeviceID: ckRecord["writerDeviceID"] as? String ?? "unknown",
             formatVersion: ckRecord["formatVersion"] as? Int64 ?? CachedBoardState.currentFormatVersion,
-            pinBehavior: (ckRecord["pinBehavior"] as? String).flatMap(PinBehavior.init(rawValue:)) ?? .forever,
+            pinBehavior: (ckRecord["pinBehavior"] as? String).flatMap(PinBehavior.init(rawValue:)) ?? .defaultBehavior,
             ambientEnabled: (ckRecord["ambientEnabled"] as? Int64 ?? 1) != 0,
             ambientCategories: BoardRecord.decodeCategories(ckRecord["ambientCategories"] as? String),
             // Prefer seconds; fall back to a legacy minutes-only record.

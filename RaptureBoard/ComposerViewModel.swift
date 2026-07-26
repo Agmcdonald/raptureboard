@@ -52,7 +52,7 @@ final class ComposerViewModel {
     init(repository: BoardRepository = CloudBoardRepository()) {
         self.repository = repository
         let defaults = UserDefaults.standard
-        pinBehavior = (defaults.string(forKey: "pinBehavior").flatMap(PinBehavior.init(rawValue:))) ?? .forever
+        pinBehavior = (defaults.string(forKey: "pinBehavior").flatMap(PinBehavior.init(rawValue:))) ?? .defaultBehavior
         ambientEnabled = defaults.object(forKey: "ambientEnabled") as? Bool ?? true
         rotationSeconds = defaults.object(forKey: "rotationSeconds") as? Int ?? 15 * 60
         tileColorScheme = defaults.string(forKey: "tileColorScheme")

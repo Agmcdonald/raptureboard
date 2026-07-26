@@ -50,6 +50,16 @@ public enum PinBehavior: Equatable, Sendable, Codable {
     /// Convenience for the hour-scale choices.
     public static func hours(_ h: Int) -> PinBehavior { .minutes(h * 60) }
 
+    /// What a hand-sent message gets when nobody has chosen otherwise.
+    ///
+    /// Deliberately not `.forever`. A pin suppresses scheduled transitions for
+    /// its lifetime, so a forever-pin would take one message to switch the
+    /// whole schedule off until someone cleared the board — with nothing on
+    /// screen to explain why the 11pm blank stopped happening. Two hours is
+    /// long enough for a household to see a message and short enough that the
+    /// schedule survives it. `.forever` remains available as an explicit choice.
+    public static let defaultBehavior: PinBehavior = .minutes(120)
+
     /// Offered on both platforms, shortest first.
     public static let choices: [PinBehavior] = [
         .untilNextRotation,

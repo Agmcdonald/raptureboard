@@ -29,6 +29,13 @@ struct PinBehaviorTests {
         #expect(PinBehavior.choices.contains(.forever))
     }
 
+    /// A forever-pin suppresses every scheduled transition for as long as it
+    /// lasts, so the default must expire on its own.
+    @Test func theDefaultPinExpiresSoTheScheduleSurvivesIt() {
+        #expect(PinBehavior.defaultBehavior != .forever)
+        #expect(PinBehavior.defaultBehavior.duration != nil)
+    }
+
     @Test func displayNamesReadNaturally() {
         #expect(PinBehavior.minutes(1).displayName == "For 1 minute")
         #expect(PinBehavior.minutes(30).displayName == "For 30 minutes")

@@ -63,7 +63,7 @@ public struct BoardRecord: Equatable, Sendable {
         updatedAt: Date,
         writerDeviceID: String,
         formatVersion: Int64 = CachedBoardState.currentFormatVersion,
-        pinBehavior: PinBehavior = .forever,
+        pinBehavior: PinBehavior = .defaultBehavior,
         ambientEnabled: Bool = true,
         ambientCategories: Set<QuoteCategory> = [.books, .people, .proverbs],
         rotationSeconds: Int = 15 * 60,
