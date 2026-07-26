@@ -24,7 +24,8 @@ public struct AnimatedBoardView: View {
                         ForEach(0..<columns, id: \.self) { column in
                             FlipTileView(
                                 model: coordinator.tiles[row * columns + column],
-                                size: layout.tile
+                                size: layout.tile,
+                                color: coordinator.color(forTileAt: row * columns + column)
                             )
                         }
                     }

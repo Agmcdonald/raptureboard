@@ -16,6 +16,13 @@ public struct BoardConfiguration: Equatable, Sendable {
     public let allowedGlyphs: Set<Character>
     /// Shown in place of characters that cannot be normalized.
     public let replacementGlyph: Character
+    /// Whether emoji may occupy tiles.
+    ///
+    /// They aren't on the physical character wheel, so they can't be reeled to
+    /// the way letters are — a tile flips to an emoji in a single step, like a
+    /// special insert flap. Worth the small break in the mechanical fiction:
+    /// if someone can type it on their phone, the board should show it.
+    public let allowsEmoji: Bool
 
     public var cellCount: Int { columns * rows }
 
@@ -23,12 +30,14 @@ public struct BoardConfiguration: Equatable, Sendable {
         columns: Int,
         rows: Int,
         allowedGlyphs: Set<Character>,
-        replacementGlyph: Character
+        replacementGlyph: Character,
+        allowsEmoji: Bool = true
     ) {
         self.columns = columns
         self.rows = rows
         self.allowedGlyphs = allowedGlyphs
         self.replacementGlyph = replacementGlyph
+        self.allowsEmoji = allowsEmoji
     }
 
     /// One readable line of text for the board as currently shown, derived from

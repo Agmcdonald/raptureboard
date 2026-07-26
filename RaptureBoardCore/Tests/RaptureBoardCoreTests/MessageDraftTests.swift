@@ -73,7 +73,7 @@ struct MessageDraftTests {
 
     @Test func messageWithReplacedCharactersIsStillSendable() {
         // The user is told; they are not prevented. The preview shows the truth.
-        let draft = MessageDraft(text: "HI 😀")
+        let draft = MessageDraft(text: "HI ±")
         #expect(draft.isSendable)
         #expect(!draft.replacedCharacters.isEmpty)
     }
@@ -81,13 +81,14 @@ struct MessageDraftTests {
     // MARK: Notices
 
     @Test func unsupportedCharactersRaiseAReplacementNotice() {
-        let draft = MessageDraft(text: "HI 😀")
-        #expect(draft.replacedCharacters == ["😀"])
-        #expect(draft.notices.contains(.replacedCharacters(["😀"])))
+        // Emoji are supported now; genuinely unrenderable symbols still are not.
+        let draft = MessageDraft(text: "HI ±")
+        #expect(draft.replacedCharacters == ["±"])
+        #expect(draft.notices.contains(.replacedCharacters(["±"])))
     }
 
     @Test func multipleReplacementsAreAllReported() {
-        let draft = MessageDraft(text: "A😀B±C")
+        let draft = MessageDraft(text: "A±B÷C")
         #expect(draft.replacedCharacters.count == 2)
     }
 

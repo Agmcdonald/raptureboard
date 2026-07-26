@@ -1,3 +1,4 @@
+import RaptureBoardCore
 import SwiftUI
 
 /// The locked RaptureBoard color tokens (Design/DESIGN.md). Shared by the
@@ -17,4 +18,17 @@ public enum BoardPalette {
     public static let connected = Color(red: 0x7F / 255, green: 0xA3 / 255, blue: 0x8A / 255)
     /// `#6E9DAA` — informational.
     public static let informational = Color(red: 0x6E / 255, green: 0x9D / 255, blue: 0xAA / 255)
+
+    /// A coloured tile face.
+    public static func tile(_ color: TileColor) -> Color {
+        let c = color.components
+        return Color(red: c.red, green: c.green, blue: c.blue)
+    }
+
+    /// The glyph colour that stays readable on a given tile colour.
+    public static func glyph(on color: TileColor?) -> Color {
+        guard let color else { return glyph }
+        // Ivory on yellow washes out; near-black keeps it legible.
+        return color.prefersDarkGlyph ? Color(red: 0.08, green: 0.09, blue: 0.10) : glyph
+    }
 }

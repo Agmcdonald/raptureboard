@@ -51,9 +51,17 @@ struct FlipTileModelTests {
         #expect(model.phase == .idle)
     }
 
-    @Test func offWheelTargetFallsBackToBlank() async {
+    @Test func emojiTargetIsShownRatherThanBlanked() async {
+        // Emoji aren't on the wheel but are valid tile content.
         let model = FlipTileModel(glyph: "A", stepDuration: 0.09)
         model.setTarget("😀")
+        await waitUntilSettled(model)
+        #expect(model.settled == "😀")
+    }
+
+    @Test func genuinelyUnknownGlyphStillFallsBackToBlank() async {
+        let model = FlipTileModel(glyph: "A", stepDuration: 0.09)
+        model.setTarget("±")
         await waitUntilSettled(model)
         #expect(model.settled == " ")
     }

@@ -70,3 +70,48 @@ struct ScreenCarePolicyTests {
         #expect(policy.luminanceDrift(now: t) == policy.luminanceDrift(now: t))
     }
 }
+
+/// Pixel shifting is the strongest mitigation an app can apply: a tile edge
+/// that never lands on the same pixel twice cannot burn in.
+struct PixelShiftTests {
+
+    let policy = ScreenCarePolicy(shiftRadius: 12, shiftPeriod: 420)
+    let epoch = Date(timeIntervalSinceReferenceDate: 2_000_000)
+
+    @Test func offsetStaysWithinTheConfiguredRadius() {
+        for second in stride(from: 0.0, through: 900.0, by: 3.0) {
+            let offset = policy.shiftOffset(now: epoch.addingTimeInterval(second))
+            #expect(abs(offset.x) <= 12 + 1e-6)
+            #expect(abs(offset.y) <= 12 + 1e-6)
+        }
+    }
+
+    @Test func theBoardActuallyMoves() {
+        let a = policy.shiftOffset(now: epoch)
+        let b = policy.shiftOffset(now: epoch.addingTimeInterval(105))
+        #expect(abs(a.x - b.x) > 1)
+    }
+
+    @Test func offsetIsDeterministic() {
+        let t = epoch.addingTimeInterval(37.5)
+        let a = policy.shiftOffset(now: t)
+        let b = policy.shiftOffset(now: t)
+        #expect(a.x == b.x && a.y == b.y)
+    }
+
+    @Test func horizontalAndVerticalTravelAreNotInLockstep() {
+        // A plain circle would return every pixel to the same place each cycle.
+        var matched = 0
+        for second in stride(from: 0.0, through: 420.0, by: 7.0) {
+            let o = policy.shiftOffset(now: epoch.addingTimeInterval(second))
+            if abs(abs(o.x) - abs(o.y)) < 0.01 { matched += 1 }
+        }
+        #expect(matched < 8, "x and y move together too often")
+    }
+
+    @Test func shiftRadiusExceedsATileGapSoEdgesLandOnNewPixels() {
+        // A shift smaller than the gap between tiles would never move an edge
+        // off the pixels it already occupies.
+        #expect(ScreenCarePolicy.standard.shiftRadius >= 8)
+    }
+}

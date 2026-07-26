@@ -1,3 +1,4 @@
+import RaptureBoardCore
 import SwiftUI
 
 /// The full face of a tile for one glyph: body, sheen, and character — but no
@@ -7,8 +8,11 @@ import SwiftUI
 struct TileFace: View {
     let glyph: Character
     let size: CGSize
+    /// nil keeps the default matte charcoal.
+    var color: TileColor? = nil
 
     private var isBlank: Bool { glyph == " " }
+    private var faceColor: Color { color.map(BoardPalette.tile) ?? BoardPalette.tile }
     private var cornerRadius: CGFloat { size.width * 0.10 }
 
     var body: some View {
@@ -17,8 +21,8 @@ struct TileFace: View {
                 .fill(
                     LinearGradient(
                         colors: [
-                            BoardPalette.tile.opacity(isBlank ? 0.82 : 1.0),
-                            BoardPalette.tile.opacity(isBlank ? 0.66 : 0.80),
+                            faceColor.opacity(isBlank ? 0.82 : 1.0),
+                            faceColor.opacity(isBlank ? 0.66 : 0.80),
                         ],
                         startPoint: .top,
                         endPoint: .bottom
@@ -31,9 +35,17 @@ struct TileFace: View {
 
             if !isBlank {
                 Text(String(glyph))
-                    .font(.system(size: size.height * 0.68, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(BoardPalette.glyph)
-                    .minimumScaleFactor(0.5)
+                    // Emoji are drawn from their own colour font and read wider
+                    // than a monospaced capital, so they need to sit smaller to
+                    // stay inside the tile.
+                    .font(
+                        glyph.isEmojiGlyph
+                            ? .system(size: size.height * 0.52)
+                            : .system(size: size.height * 0.68, weight: .semibold, design: .monospaced)
+                    )
+                    .foregroundStyle(glyph.isEmojiGlyph ? Color.primary : BoardPalette.glyph(on: color))
+                    .minimumScaleFactor(0.4)
+                    .lineLimit(1)
             }
         }
         .frame(width: size.width, height: size.height)

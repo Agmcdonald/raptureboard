@@ -22,6 +22,9 @@ public final class BoardTransitionCoordinator {
     /// sound engine (Milestone 5) from a machine-gun pile-up.
     public var maxConcurrent: Int
     public var wave: BoardTransition.Wave
+    /// Tile colouring. Reseeded on each applied message so colours reshuffle
+    /// with the content rather than shimmering on every redraw.
+    public var coloring = TileColoring()
 
     /// Fired on the main actor once the board has fully settled on the newest
     /// applied target (Milestone 6/9 hook for persistence and status updates).
@@ -79,6 +82,7 @@ public final class BoardTransitionCoordinator {
             tile.setImmediately(normalized[index])
         }
         currentCells = normalized
+        reseedColoring()
     }
 
     /// Convenience: apply a formatter result.
@@ -96,6 +100,7 @@ public final class BoardTransitionCoordinator {
             wave: wave
         )
         currentCells = normalized
+        reseedColoring()
 
         // Supersede any in-flight schedule; tiles themselves settle safely.
         scheduleTask?.cancel()
@@ -158,6 +163,24 @@ public final class BoardTransitionCoordinator {
             if tile.phase == .idle && tile.settled == tile.target { return }
             try? await Task.sleep(for: .milliseconds(20))
         }
+    }
+
+    /// Derive the colour seed from the content itself, so the same message
+    /// always colours the same way — including after a relaunch from cache.
+    private func reseedColoring() {
+        var hash: UInt64 = 0xCBF2_9CE4_8422_2325
+        for cell in currentCells {
+            for scalar in String(cell).unicodeScalars {
+                hash = (hash ^ UInt64(scalar.value)) &* 0x1000_0000_01B3
+            }
+        }
+        coloring.seed = hash
+    }
+
+    /// The colour for a tile, honouring the current scheme.
+    public func color(forTileAt index: Int) -> TileColor? {
+        guard index < currentCells.count else { return nil }
+        return coloring.color(forTileAt: index, glyph: currentCells[index])
     }
 
     private func normalizedLength(_ cells: [Character]) -> [Character] {

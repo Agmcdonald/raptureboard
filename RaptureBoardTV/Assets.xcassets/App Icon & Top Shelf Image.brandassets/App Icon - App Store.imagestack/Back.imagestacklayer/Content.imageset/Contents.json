@@ -2,11 +2,8 @@
   "images": [
     {
       "idiom": "tv",
+      "filename": "icon.png",
       "scale": "1x"
-    },
-    {
-      "idiom": "tv",
-      "scale": "2x"
     }
   ],
   "info": {

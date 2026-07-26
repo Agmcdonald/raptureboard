@@ -18,19 +18,33 @@ public struct ScreenCarePolicy: Equatable, Sendable {
     public var driftPeriod: TimeInterval
     /// Peak amplitude of the luminance drift (fraction of full brightness).
     public var driftAmplitude: Double
+    /// Maximum distance, in points, the board drifts from centre.
+    ///
+    /// Pixel shifting is the single most effective mitigation available to an
+    /// app: a tile edge that never sits on the same pixel twice cannot burn a
+    /// tile edge into the panel. TV manufacturers do exactly this. The radius
+    /// is larger than a tile gap so edges genuinely land on new pixels, and the
+    /// period is long enough that nobody watching sees motion.
+    public var shiftRadius: Double
+    /// How long one full orbit takes.
+    public var shiftPeriod: TimeInterval
 
     public init(
         dimAfter: TimeInterval = 10 * 60,
         dimRampDuration: TimeInterval = 60,
         dimmedBrightness: Double = 0.82,
         driftPeriod: TimeInterval = 4 * 60,
-        driftAmplitude: Double = 0.02
+        driftAmplitude: Double = 0.02,
+        shiftRadius: Double = 12,
+        shiftPeriod: TimeInterval = 7 * 60
     ) {
         self.dimAfter = dimAfter
         self.dimRampDuration = dimRampDuration
         self.dimmedBrightness = dimmedBrightness
         self.driftPeriod = driftPeriod
         self.driftAmplitude = driftAmplitude
+        self.shiftRadius = shiftRadius
+        self.shiftPeriod = shiftPeriod
     }
 
     public static let standard = ScreenCarePolicy()
@@ -43,6 +57,22 @@ public struct ScreenCarePolicy: Equatable, Sendable {
         guard idle > dimAfter else { return 1.0 }
         let rampProgress = min(1.0, (idle - dimAfter) / dimRampDuration)
         return 1.0 - (1.0 - dimmedBrightness) * rampProgress
+    }
+
+    /// Where the board should sit relative to centre, in points.
+    ///
+    /// Traces a slow ellipse rather than a circle so horizontal and vertical
+    /// travel differ — a circular path would return every pixel to the same
+    /// place each cycle, which is much of what we're trying to avoid.
+    public func shiftOffset(now: Date) -> (x: Double, y: Double) {
+        let phase = now.timeIntervalSinceReferenceDate
+            .truncatingRemainder(dividingBy: shiftPeriod) / shiftPeriod
+        let angle = 2 * Double.pi * phase
+        // The 1.7 ratio keeps x and y from repeating together.
+        return (
+            x: shiftRadius * cos(angle),
+            y: shiftRadius * 0.6 * sin(angle * 1.7)
+        )
     }
 
     /// Small deterministic luminance offset that cycles with `driftPeriod`,

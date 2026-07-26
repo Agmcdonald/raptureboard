@@ -99,6 +99,13 @@ public struct BoardFormatter: Sendable {
                 output.append(" ")
                 continue
             }
+            // Emoji pass through untouched: not uppercased, not folded, and
+            // never split. A grapheme cluster is one tile, however many scalars
+            // it contains.
+            if configuration.allowsEmoji, character.isEmojiGlyph {
+                output.append(character)
+                continue
+            }
             let mapped = Self.substitutions[character]
                 ?? String(character)
                     .folding(options: [.diacriticInsensitive], locale: nil)

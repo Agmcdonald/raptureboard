@@ -342,6 +342,17 @@ final class BoardViewModel {
         pushSettings()
     }
 
+    /// Tile colour scheme. TV-local: which board looks best is a per-room
+    /// judgement, and it doesn't change what the board says.
+    var tileColorScheme: TileColorScheme {
+        coordinator.coloring.scheme
+    }
+
+    func setTileColorScheme(_ scheme: TileColorScheme) {
+        coordinator.coloring.scheme = scheme
+        UserDefaults.standard.set(scheme.rawValue, forKey: "tileColorScheme")
+    }
+
     func setRotationInterval(seconds: Int) {
         ambient.policy.rotationInterval = TimeInterval(seconds)
         UserDefaults.standard.set(seconds, forKey: "tvRotationSeconds")
@@ -385,6 +396,10 @@ final class BoardViewModel {
         }
         if let seconds = defaults.object(forKey: "tvRotationSeconds") as? Int, seconds > 0 {
             ambient.policy.rotationInterval = TimeInterval(seconds)
+        }
+        if let raw = defaults.string(forKey: "tileColorScheme"),
+           let scheme = TileColorScheme(rawValue: raw) {
+            coordinator.coloring.scheme = scheme
         }
         if let raw = defaults.stringArray(forKey: "tvAmbientCategories") {
             let restored = Set(raw.compactMap(QuoteCategory.init(rawValue:)))

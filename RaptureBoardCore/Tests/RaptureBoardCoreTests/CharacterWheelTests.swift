@@ -40,9 +40,10 @@ struct CharacterWheelTests {
         #expect(!steps.dropLast().contains("A"))
     }
 
-    @Test func offWheelGlyphsProduceNoSteps() {
-        #expect(wheel.steps(from: "😀", to: "A") == [])
-        #expect(wheel.steps(from: "A", to: "😀") == [])
+    @Test func offWheelGlyphsFlipInASingleStep() {
+        // Emoji aren't on the physical wheel, so they can't be reeled to.
+        #expect(wheel.steps(from: "😀", to: "A") == ["A"])
+        #expect(wheel.steps(from: "A", to: "😀") == ["😀"])
     }
 
     @Test func everyStepIsAdjacentOnTheWheel() {

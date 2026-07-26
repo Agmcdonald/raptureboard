@@ -50,6 +50,8 @@ struct TVSettingsOverlay: View {
                         rotationSection
                     }
                     Divider().overlay(BoardPalette.glyph.opacity(0.15))
+                    colorSection
+                    Divider().overlay(BoardPalette.glyph.opacity(0.15))
                     soundSection
                 }
                 .padding(40)
@@ -220,6 +222,38 @@ struct TVSettingsOverlay: View {
         }
         .buttonStyle(BoardMenuButtonStyle(isSelected: selected))
         .accessibilityValue(selected ? "Selected" : "Not selected")
+    }
+
+    // MARK: Colour
+
+    private var colorSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            sectionTitle("TILE COLOUR")
+            ForEach(TileColorScheme.allCases, id: \.self) { scheme in
+                let selected = model.tileColorScheme == scheme
+                Button {
+                    model.setTileColorScheme(scheme)
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(selected ? BoardPalette.connected : BoardPalette.glyph.opacity(0.4))
+                        Text(scheme.displayName)
+                        Spacer(minLength: 0)
+                        if scheme != .charcoal {
+                            HStack(spacing: 4) {
+                                ForEach(TileColor.allCases, id: \.self) { color in
+                                    RoundedRectangle(cornerRadius: 3)
+                                        .fill(BoardPalette.tile(color))
+                                        .frame(width: 18, height: 18)
+                                }
+                            }
+                        }
+                    }
+                }
+                .buttonStyle(BoardMenuButtonStyle(isSelected: selected))
+                .accessibilityValue(selected ? "Selected" : "Not selected")
+            }
+        }
     }
 
     // MARK: Sound

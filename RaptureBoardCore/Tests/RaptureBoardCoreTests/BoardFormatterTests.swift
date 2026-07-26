@@ -181,10 +181,12 @@ struct BoardFormatterTests {
         #expect(rowStrings(result)[0].hasPrefix("A B C"))
     }
 
-    @Test func emojiIsReplacedAndRecorded() {
+    @Test func emojiIsPreservedRatherThanReplaced() {
+        // Emoji became first-class: if it can be typed on the phone, the board
+        // shows it. Full behaviour lives in EmojiFormattingTests.
         let result = formatter.format("HI 😀")
-        #expect(rowStrings(result)[0].hasPrefix("HI ?"))
-        #expect(result.replacedCharacters == ["😀"])
+        #expect(rowStrings(result)[0].hasPrefix("HI 😀"))
+        #expect(result.replacedCharacters.isEmpty)
     }
 
     @Test func unsupportedSymbolsAreReplacedAndRecorded() {

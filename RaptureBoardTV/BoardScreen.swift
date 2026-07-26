@@ -24,8 +24,13 @@ struct BoardScreen: View {
                 // Sample screen-care luminance on a slow clock; the drift and
                 // dim are deliberately too subtle to notice moment to moment.
                 TimelineView(.periodic(from: .now, by: 15)) { context in
+                    let shift = model.screenCare.shiftOffset(now: context.date)
                     AnimatedBoardView(coordinator: model.coordinator)
                         .opacity(model.boardLuminance(at: context.date))
+                        // Slow pixel orbit: too gradual to notice, but no tile
+                        // edge sits on the same pixels for long.
+                        .offset(x: shift.x, y: shift.y)
+                        .animation(.linear(duration: 15), value: shift.x)
                 }
                 .padding(.horizontal, 48)
                 .padding(.vertical, 32)

@@ -22,11 +22,13 @@ public struct CharacterWheel: Equatable, Sendable {
     /// the starting glyph and including the destination. Empty when the tile
     /// is already showing the target or a glyph is off-wheel.
     public func steps(from: Character, to: Character) -> [Character] {
+        guard from != to else { return [] }
+        // Emoji aren't on the wheel and can't be reeled to. One flip is the
+        // honest fiction — a special insert flap rather than a spin.
         guard
-            from != to,
             let start = glyphs.firstIndex(of: from),
             let end = glyphs.firstIndex(of: to)
-        else { return [] }
+        else { return [to] }
 
         let count = glyphs.count
         let distance = (end - start + count) % count

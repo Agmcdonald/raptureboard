@@ -54,7 +54,7 @@ public final class FlipTileModel {
     /// Snap straight to a glyph with no animation — for cache-first startup
     /// (Milestone 6) and resets, where replaying flips would be wrong.
     public func setImmediately(_ glyph: Character) {
-        let destination = wheel.glyphs.contains(glyph) ? glyph : " "
+        let destination = (wheel.glyphs.contains(glyph) || glyph.isEmojiGlyph) ? glyph : " "
         journey?.cancel()
         journey = nil
         settled = destination
@@ -66,7 +66,9 @@ public final class FlipTileModel {
     }
 
     public func setTarget(_ glyph: Character) {
-        let destination = wheel.glyphs.contains(glyph) ? glyph : " "
+        // Emoji aren't on the wheel but are legitimate tile content, so they
+        // must not be flattened to blank the way an unknown glyph is.
+        let destination = (wheel.glyphs.contains(glyph) || glyph.isEmojiGlyph) ? glyph : " "
         guard destination != target || settled != target else {
             target = destination
             return

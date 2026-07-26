@@ -26,6 +26,34 @@ sleeping mid-session, and OLED burn-in from a long-static, high-contrast grid.
    tested); the tvOS app samples it on a 15-second `TimelineView` clock and
    applies it as whole-board opacity over the near-black background.
 
+5. **Pixel shifting.** The whole board traces a slow ellipse of ±12 pt over
+   7 minutes. This is the single most effective mitigation available to an
+   app, and it is what TV manufacturers themselves do: a tile edge that never
+   sits on the same pixel twice cannot burn a tile edge into the panel. The
+   path is an ellipse rather than a circle, and the vertical component runs at
+   a different rate to the horizontal, so pixels don't all return to their
+   starting positions together each cycle. At 7 minutes per orbit the motion
+   is far too slow to notice.
+
+## Techniques considered and their standing
+
+| Technique | Status | Notes |
+|---|---|---|
+| Dark palette | **Shipped** (Design/DESIGN.md) | Most of the board sits near black. The best mitigation is not lighting the pixel in the first place. |
+| Content rotation | **Shipped** (Milestone 7) | Ambient rotation changes what's lit. A shorter rotation interval is genuinely protective, not just decorative. |
+| Post-idle dimming | **Shipped** | Lowers sustained load without the room noticing. |
+| Luminance drift | **Shipped** | ±2 % so no pixel holds one exact value for hours. |
+| Pixel shifting | **Shipped** | Highest-value technique; see above. |
+| Cap peak white | Partly | The ivory glyph is `#F2E9D8`, not pure white, which already helps. Could be capped further if a panel proves sensitive. |
+| Long-idle blackout | **Not shipped** | After several hours untouched, fade to black entirely. Effective, but it converts an ambient display into a blank screen, which is the opposite of the product. Better handled by the TV's own sleep timer. |
+| Periodic full-board reflip | **Not shipped** | Flipping every tile exercises pixels, but it makes noise and motion for no informational reason. Rotation already achieves this where it matters. |
+| Vary vertical alignment between messages | **Candidate** | Cheap, and would move the text block rather than only nudging it. Worth adding if long pinned messages prove to be the risk. |
+
+The honest summary: a pinned message left on screen for days is the real risk,
+and no in-app technique fully removes it. Shifting, dimming and drift reduce it
+substantially; a rotation interval that actually rotates removes most of what's
+left.
+
 ## Consequences
 
 - Multi-hour ambient sessions have a defined, tested mitigation behavior.

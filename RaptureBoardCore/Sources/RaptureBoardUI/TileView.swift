@@ -1,3 +1,4 @@
+import RaptureBoardCore
 import SwiftUI
 
 /// One static split-flap tile: matte charcoal face, fine hinge seam, recessed
@@ -6,15 +7,17 @@ import SwiftUI
 public struct TileView: View {
     let glyph: Character
     let size: CGSize
+    let color: TileColor?
 
-    public init(glyph: Character, size: CGSize) {
+    public init(glyph: Character, size: CGSize, color: TileColor? = nil) {
         self.glyph = glyph
         self.size = size
+        self.color = color
     }
 
     public var body: some View {
         ZStack {
-            TileFace(glyph: glyph, size: size)
+            TileFace(glyph: glyph, size: size, color: color)
 
             // Hinge seam across the middle, with tiny side pins.
             Rectangle()

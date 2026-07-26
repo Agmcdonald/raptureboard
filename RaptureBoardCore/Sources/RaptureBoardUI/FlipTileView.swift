@@ -1,3 +1,4 @@
+import RaptureBoardCore
 import SwiftUI
 
 /// One animating split-flap tile. Pure function of a `FlipTileModel`:
@@ -10,10 +11,12 @@ import SwiftUI
 public struct FlipTileView: View {
     let model: FlipTileModel
     let size: CGSize
+    let color: TileColor?
 
-    public init(model: FlipTileModel, size: CGSize) {
+    public init(model: FlipTileModel, size: CGSize, color: TileColor? = nil) {
         self.model = model
         self.size = size
+        self.color = color
     }
 
     private var perspective: CGFloat { 0.45 }
@@ -22,13 +25,13 @@ public struct FlipTileView: View {
         ZStack {
             // Rear halves.
             VStack(spacing: 0) {
-                TileFace(glyph: model.incoming ?? model.settled, size: size).half(.top)
-                TileFace(glyph: model.settled, size: size).half(.bottom)
+                TileFace(glyph: model.incoming ?? model.settled, size: size, color: color).half(.top)
+                TileFace(glyph: model.settled, size: size, color: color).half(.bottom)
             }
 
             // Falling top flap: the settled glyph's upper half.
             if model.phase == .topFalling {
-                TileFace(glyph: model.settled, size: size).half(.top)
+                TileFace(glyph: model.settled, size: size, color: color).half(.top)
                     .rotation3DEffect(
                         .degrees(model.topFlapAngle),
                         axis: (x: 1, y: 0, z: 0),
@@ -41,7 +44,7 @@ public struct FlipTileView: View {
 
             // Landing bottom flap: the incoming glyph's lower half.
             if model.phase == .bottomLanding, let incoming = model.incoming {
-                TileFace(glyph: incoming, size: size).half(.bottom)
+                TileFace(glyph: incoming, size: size, color: color).half(.bottom)
                     .rotation3DEffect(
                         .degrees(model.bottomFlapAngle),
                         axis: (x: 1, y: 0, z: 0),
