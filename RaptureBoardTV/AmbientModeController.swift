@@ -23,6 +23,16 @@ final class AmbientModeController {
     var categories: Set<QuoteCategory>
     var pinBehavior: PinBehavior
 
+    /// Categories imposed by the active schedule rule, if any.
+    ///
+    /// Transient and never persisted. A rule that changes the pool must not
+    /// rewrite the user's saved categories — otherwise they open the phone at
+    /// noon to find their settings silently edited by a rule set weeks ago.
+    var scheduledCategories: Set<QuoteCategory>?
+
+    /// The pool actually used for rotation.
+    var effectiveCategories: Set<QuoteCategory> { scheduledCategories ?? categories }
+
     init(
         policy: AmbientPolicy = .standard,
         categories: Set<QuoteCategory> = Set(QuoteCategory.allCases),
@@ -93,7 +103,7 @@ final class AmbientModeController {
 
     /// Pool for right now: seasonal pools open and close by the local date.
     func availableQuotes(now: Date = Date()) -> [Quote] {
-        catalog?.eligible(on: now, categories: categories) ?? []
+        catalog?.eligible(on: now, categories: effectiveCategories) ?? []
     }
 
     /// Pick a quote immediately, ignoring the rotation clock. Used at launch so

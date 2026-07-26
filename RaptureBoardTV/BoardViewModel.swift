@@ -22,6 +22,8 @@ final class BoardViewModel {
     private var decoration = BlankTileDecoration.standard
     private var decorationStep = 0
     private var decorationLastChange: Date?
+    private var schedule = Schedule.empty
+    private var scheduleApplication = ScheduleApplication()
     private var reconcileTask: Task<Void, Never>?
     private let refreshPolicy = RefreshPolicy.standard
     /// When a fetch was last *attempted* — successful or not. Debouncing on
@@ -72,6 +74,9 @@ final class BoardViewModel {
     /// one label, not 132 focusable tiles).
     private(set) var accessibilityText = ""
     private var hasShownFirstBoard = false
+    /// A `.show` or `.blank` rule holds the board until the next transition,
+    /// or ambient rotation would replace it within a minute.
+    private var isScheduledMessageShowing = false
 
     /// Shared with the iPhone composer's preview so the two can never disagree
     /// about layout (Milestone 8 definition of done).
@@ -139,6 +144,10 @@ final class BoardViewModel {
             accessibilityText = board.accessibilityText
         }
         lastContentChange = Date()
+        // A TV switched on mid-window (e.g. during a `.blank` overnight rule)
+        // must land in the right state immediately, not wait for the first
+        // rotation tick.
+        evaluateSchedule()
         startRotation()
         startDecoration()
         startReconciliation()
@@ -154,6 +163,10 @@ final class BoardViewModel {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(5))
                 guard let self else { return }
+                self.evaluateSchedule()
+                // A `.show` or `.blank` rule holds the board; ambient rotation
+                // would otherwise replace it within a minute.
+                guard !self.isScheduledMessageShowing else { continue }
                 if let quote = self.ambient.rotationDue(isTransitionInFlight: self.coordinator.isAnimating) {
                     self.showAmbient(quote)
                 }
@@ -221,6 +234,7 @@ final class BoardViewModel {
             return
         }
         await refresh()
+        evaluateSchedule()
     }
 
     /// Tell the phone what this TV is showing and when it next changes.
@@ -307,6 +321,7 @@ final class BoardViewModel {
     /// Apply an authoritative record: settings first, then content.
     private func apply(_ record: BoardRecord) {
         applyAmbientSettings(from: record)
+        schedule = record.schedule
 
         // Strictly newer only. An equal revision means we have already applied
         // this record, and re-applying would drag a pinned message back over
@@ -354,19 +369,76 @@ final class BoardViewModel {
         }
     }
 
-    /// A message the user sent. This pins the board — ambient rotation will not
-    /// take it back until the pin expires or the user clears it.
-    private func show(_ text: String) {
+    /// A message shown on the board: a hand-sent message by default, which
+    /// pins — ambient rotation will not take it back until the pin expires or
+    /// the user clears it.
+    ///
+    /// `pinning: false` is for the schedule's own `.show` rule. The pin means
+    /// "a human sent this, so let it stand" — a scheduled message is the
+    /// schedule doing its job, not a human sending anything, and claiming the
+    /// pin anyway would be actively harmful: under `.forever` (the default
+    /// pin behaviour) it would never release, silently freezing the schedule
+    /// after its first `.show`. `isScheduledMessageShowing` is what holds a
+    /// scheduled message instead, and it is released by the next scheduled
+    /// transition rather than a timer.
+    private func show(_ text: String, pinning: Bool = true) {
         let formatted = formatter.format(text, options: formatOptions)
-        // Identical content is not news: don't animate, don't re-sound, and
-        // don't disturb the screen-care idle clock. Still refresh the pin, so
-        // resending the same message renews its hold on the board.
-        ambient.pinUserMessage()
+        if pinning {
+            // A real hand-sent message always wins, even over a scheduled
+            // message currently on screen — nothing should be left claiming
+            // to be "the scheduled message" once a human has spoken.
+            isScheduledMessageShowing = false
+            // Identical content is not news: don't animate, don't re-sound, and
+            // don't disturb the screen-care idle clock. Still refresh the pin, so
+            // resending the same message renews its hold on the board.
+            ambient.pinUserMessage()
+        }
         guard formatted.flatCells != coordinator.currentCells else { return }
         coordinator.apply(formatted)
         accessibilityText = formatted.accessibilityText
         isShowingCachedBoard = false
         lastContentChange = Date()
+    }
+
+    /// Re-evaluated on the rotation tick, on record change, and on foreground.
+    /// Never fires like an alarm — it asks what should be showing now, which is
+    /// why a TV switched on mid-window lands in the right state.
+    private func evaluateSchedule(now: Date = Date()) {
+        guard let decision = scheduleApplication.decide(
+            schedule: schedule, now: now, isPinned: ambient.isPinned
+        ) else { return }
+
+        guard case .apply(let rule, let occurrence) = decision else { return }
+        scheduleApplication.lastAppliedOccurrence = occurrence
+
+        switch rule.action {
+        case .show(let text):
+            // Displayed, not written to `content`: the schedule must not edit
+            // the record that stores it, and the phone must not report a
+            // scheduled message as one someone sent. Not pinned either — see
+            // `show(_:pinning:)` — only `isScheduledMessageShowing` holds it.
+            ambient.scheduledCategories = nil
+            isScheduledMessageShowing = true
+            show(text, pinning: false)
+
+        case .ambient(let categories):
+            ambient.scheduledCategories = categories
+            isScheduledMessageShowing = false
+            ambient.rotateSoon(now: now)
+
+        case .blank:
+            ambient.scheduledCategories = nil
+            isScheduledMessageShowing = true
+            // Silent: a board clacking to black at 11pm is the wrong behaviour,
+            // and going dark is the one action whose purpose is getting out of
+            // the way. Uses the silent path added in Step 5 — `applyDecoration`
+            // is for colour and deliberately skips message tiles.
+            coordinator.apply(
+                Array(repeating: Character(" "), count: coordinator.configuration.cellCount),
+                silent: true
+            )
+        }
+        publishStatus()
     }
 
     /// Writes what is currently on screen. Called on transition completion, so

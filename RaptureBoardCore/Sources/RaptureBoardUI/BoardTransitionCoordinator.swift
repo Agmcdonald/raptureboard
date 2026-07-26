@@ -91,7 +91,18 @@ public final class BoardTransitionCoordinator {
     }
 
     /// Animate the board to `target`, touching only changed tiles.
-    public func apply(_ target: [Character]) {
+    ///
+    /// `silent` is for content paths that must not sound — `.blank` via the
+    /// schedule is the only caller today. It suppresses `onTransitionStart`
+    /// (and every tile's impact click) and, unlike an ordinary apply, starts
+    /// every changed tile at once rather than cascading them in a staggered
+    /// wave: a board going dark quietly has no clacking to sequence, and
+    /// starting all of them synchronously lets a caller that already knows
+    /// what the board is committed to (`tiles.map(\.target)`) observe that
+    /// immediately, without waiting on the wave to catch up. The default
+    /// keeps every existing call site's behaviour — sound included —
+    /// byte-for-byte identical to before this parameter existed.
+    public func apply(_ target: [Character], silent: Bool = false) {
         let normalized = normalizedLength(target).map(Self.renderable)
 
         // Diff against what the tiles are *actually* showing, not against the
@@ -120,10 +131,37 @@ public final class BoardTransitionCoordinator {
             onComplete?()
             return
         }
+
+        if silent {
+            // Every affected tile starts its journey immediately and
+            // silently — `setTargetSilently` records `target` synchronously,
+            // so the board's new content is observable the instant this
+            // call returns, before any of the flips actually settle.
+            for step in transition.steps {
+                tiles[step.index].setTargetSilently(step.to)
+            }
+            scheduleTask = Task { [weak self] in
+                await self?.waitForSettle(transition)
+            }
+            return
+        }
+
         onTransitionStart?(transition.changedCount)
         scheduleTask = Task { [weak self] in
             await self?.run(transition)
         }
+    }
+
+    /// Waits for every tile touched by a silent apply to settle, then
+    /// announces completion exactly like the staggered wave does.
+    private func waitForSettle(_ transition: BoardTransition) async {
+        for step in transition.steps {
+            if Task.isCancelled { return }
+            await waitUntilSettled(tiles[step.index])
+        }
+        if Task.isCancelled { return }
+        scheduleTask = nil
+        onComplete?()
     }
 
     private func run(_ transition: BoardTransition) async {
