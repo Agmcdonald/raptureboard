@@ -37,6 +37,12 @@ final class ComposerViewModel {
     var rotationSeconds: Int {
         didSet { UserDefaults.standard.set(rotationSeconds, forKey: "rotationSeconds") }
     }
+    var tileColorScheme: TileColorScheme {
+        didSet { UserDefaults.standard.set(tileColorScheme.rawValue, forKey: "tileColorScheme") }
+    }
+    var blankTileColor: TileColor? {
+        didSet { UserDefaults.standard.set(blankTileColor?.rawValue, forKey: "blankTileColor") }
+    }
     var categories: Set<QuoteCategory> {
         didSet {
             UserDefaults.standard.set(categories.map(\.rawValue), forKey: "ambientCategories")
@@ -49,6 +55,9 @@ final class ComposerViewModel {
         pinBehavior = (defaults.string(forKey: "pinBehavior").flatMap(PinBehavior.init(rawValue:))) ?? .forever
         ambientEnabled = defaults.object(forKey: "ambientEnabled") as? Bool ?? true
         rotationSeconds = defaults.object(forKey: "rotationSeconds") as? Int ?? 15 * 60
+        tileColorScheme = defaults.string(forKey: "tileColorScheme")
+            .flatMap(TileColorScheme.init(rawValue:)) ?? .charcoal
+        blankTileColor = defaults.string(forKey: "blankTileColor").flatMap(TileColor.init(rawValue:))
         let stored = defaults.stringArray(forKey: "ambientCategories")?.compactMap(QuoteCategory.init(rawValue:))
         // Film and TV ship with no quotes (see Design/QUOTE-POLICY.md), so the
         // default selection is the categories that actually have content.
@@ -60,6 +69,22 @@ final class ComposerViewModel {
     var draft: MessageDraft { MessageDraft(text: text) }
 
     var canSend: Bool { draft.isSendable && !sendState.isBusy }
+
+    /// Colouring for the preview, seeded from the text so the preview matches
+    /// what the TV will show for this exact message.
+    var previewColoring: TileColoring {
+        var hash: UInt64 = 0xCBF2_9CE4_8422_2325
+        for cell in draft.board.flatCells {
+            for scalar in String(cell).unicodeScalars {
+                hash = (hash ^ UInt64(scalar.value)) &* 0x1000_0000_01B3
+            }
+        }
+        return TileColoring(
+            scheme: tileColorScheme,
+            seed: hash,
+            blankTileColor: blankTileColor
+        )
+    }
 
     var isConnected: Bool { accountError == nil }
 
@@ -91,7 +116,9 @@ final class ComposerViewModel {
                 pinBehavior: pinBehavior,
                 ambientEnabled: ambientEnabled,
                 ambientCategories: categories,
-                rotationSeconds: rotationSeconds
+                rotationSeconds: rotationSeconds,
+                tileColorScheme: tileColorScheme,
+                blankTileColor: blankTileColor
             )
             settingsSyncState = .saved(at: Date())
             await refreshBoardStatus()
@@ -109,6 +136,8 @@ final class ComposerViewModel {
         pinBehavior = record.pinBehavior
         ambientEnabled = record.ambientEnabled
         rotationSeconds = record.rotationSeconds
+        tileColorScheme = record.tileColorScheme
+        blankTileColor = record.blankTileColor
         if !record.ambientCategories.isEmpty { categories = record.ambientCategories }
     }
 

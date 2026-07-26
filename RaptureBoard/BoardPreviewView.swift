@@ -7,6 +7,7 @@ import SwiftUI
 /// means preview rather than approximation.
 struct BoardPreviewView: View {
     let draft: MessageDraft
+    var coloring: TileColoring = TileColoring()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -20,7 +21,7 @@ struct BoardPreviewView: View {
                     .foregroundStyle(BoardPalette.glyph.opacity(0.45))
             }
 
-            BoardGridView(cells: draft.board.rows)
+            BoardGridView(cells: draft.board.rows, coloring: coloring)
                 .padding(10)
                 .background(
                     RoundedRectangle(cornerRadius: 12, style: .continuous)

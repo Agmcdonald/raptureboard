@@ -20,6 +20,8 @@ struct AmbientSettingsView: View {
                         rotationRow
                     }
                     pinRow
+                    tileColorSection
+                    chipHint
                     infoBanner
                 }
                 .padding(20)
@@ -165,6 +167,92 @@ struct AmbientSettingsView: View {
             get: { model.pinBehavior.rawValue },
             set: { if let behavior = PinBehavior(rawValue: $0) { model.pinBehavior = behavior } }
         )
+    }
+
+    // MARK: Tile colour
+
+    private var tileColorSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Label("Tile colour", systemImage: "paintpalette")
+                Spacer()
+                Picker("Tile colour", selection: $model.tileColorScheme) {
+                    ForEach(TileColorScheme.allCases, id: \.self) { scheme in
+                        Text(scheme.displayName).tag(scheme)
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+            }
+
+            Divider().overlay(BoardPalette.glyph.opacity(0.12))
+
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Empty tiles")
+                    .font(.subheadline)
+                Text("The tiles around your message. Independent of the colour above.")
+                    .font(.caption)
+                    .foregroundStyle(BoardPalette.glyph.opacity(0.5))
+                FlowLayout(spacing: 8) {
+                    blankSwatch(nil)
+                    ForEach(TileColor.allCases, id: \.self) { blankSwatch($0) }
+                }
+            }
+        }
+        .padding(16)
+        .background(card)
+        .foregroundStyle(BoardPalette.glyph)
+    }
+
+    private func blankSwatch(_ color: TileColor?) -> some View {
+        let selected = model.blankTileColor == color
+        return Button {
+            model.blankTileColor = color
+            UISelectionFeedbackGenerator().selectionChanged()
+        } label: {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(color.map(BoardPalette.tile) ?? BoardPalette.tile)
+                .frame(width: 44, height: 34)
+                .overlay(
+                    // The "none" swatch is the default charcoal, so it needs a
+                    // label to distinguish it from a colour choice.
+                    Group {
+                        if color == nil {
+                            Image(systemName: "slash.circle")
+                                .font(.caption)
+                                .foregroundStyle(BoardPalette.glyph.opacity(0.6))
+                        }
+                    }
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(
+                            selected ? BoardPalette.glyph : Color.white.opacity(0.12),
+                            lineWidth: selected ? 2 : 1
+                        )
+                )
+        }
+        .accessibilityLabel(color?.displayName ?? "No colour")
+        .accessibilityValue(selected ? "Selected" : "Not selected")
+    }
+
+    /// Colour chips are just emoji, so this is guidance rather than a control.
+    private var chipHint: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "square.grid.2x2").foregroundStyle(BoardPalette.informational)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Build with colour tiles")
+                    .font(.subheadline.weight(.medium))
+                Text("Type 🟥 🟧 🟨 🟩 🟦 🟪 in a message and each becomes a solid colour tile — enough for flags or simple pictures.")
+                    .font(.caption)
+                    .foregroundStyle(BoardPalette.glyph.opacity(0.6))
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(14)
+        .background(card)
+        .foregroundStyle(BoardPalette.glyph)
+        .accessibilityElement(children: .combine)
     }
 
     private var infoBanner: some View {

@@ -33,7 +33,8 @@ struct TileFace: View {
                         .strokeBorder(Color.black.opacity(0.45), lineWidth: 1)
                 )
 
-            if !isBlank {
+            // A colour chip is the tile's colour, not something to read on it.
+            if !isBlank && !TileColor.isChip(glyph) {
                 Text(String(glyph))
                     // Emoji are drawn from their own colour font and read wider
                     // than a monospaced capital, so they need to sit smaller to

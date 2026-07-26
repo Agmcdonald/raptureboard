@@ -34,6 +34,22 @@ The mockups are directional only — the SwiftUI implementation enforces the exa
 Define these once as asset-catalog colors / a shared `BoardPalette` and reuse on
 both platforms.
 
+## Tile colour
+
+The default board is matte charcoal. Two extras exist:
+
+- **Colour schemes** (`charcoal`, random per tile, random per message) tint
+  occupied tiles from a set of three primaries and three secondaries. Card-stock
+  colours, not gradients — a split-flap's colours come from printed stock, so a
+  small saturated set reads right where a smooth ramp would not. Glyphs flip to
+  near-black on bright tiles; ivory on yellow is unreadable at couch distance.
+- **Colour chips** are the coloured-square emoji (🟥 🟧 🟨 🟩 🟦 🟪). Typed into
+  a message, each becomes a solid colour tile with no glyph, which is what makes
+  flags and simple pictures possible without a bespoke editor. Explicit chips
+  always outrank the decorative scheme.
+- **Empty-tile colour** is separate from the letter scheme, because it is the
+  board's background rather than a decoration of the text.
+
 ## Motion (Milestones 3–4 starting values)
 
 - **90–140 ms per character-wheel step** (tune on hardware). Current default:

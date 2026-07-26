@@ -25,6 +25,8 @@ and no query-before-update race.
 | `rotationSeconds` | Int64 | — | Ambient rotation interval. Seconds, because 30 s is a legitimate choice that whole minutes cannot express. |
 | `rotationMinutes` | Int64 | — | Legacy mirror of the above, rounded **up** so an older build never rotates faster than intended. Written but never preferred on read. |
 | `soundEnabled` | Int64 | — | Optional. Absent means the TV keeps its local preference. |
+| `tileColorScheme` | String | — | `charcoal`, `randomPerTile`, or `randomPerMessage`. |
+| `blankTileColor` | String | — | Optional fixed colour for the empty tiles around a message. Absent keeps them charcoal. |
 
 `animationStyle` from the original design is intentionally **not** created yet —
 adding an unused field to a production schema is harder to remove than to add.

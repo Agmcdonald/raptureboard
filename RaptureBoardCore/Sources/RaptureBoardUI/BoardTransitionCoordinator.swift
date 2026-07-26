@@ -77,7 +77,7 @@ public final class BoardTransitionCoordinator {
         scheduleTask?.cancel()
         scheduleTask = nil
         activeCount = 0
-        let normalized = normalizedLength(cells)
+        let normalized = normalizedLength(cells).map(Self.renderable)
         for (index, tile) in tiles.enumerated() {
             tile.setImmediately(normalized[index])
         }
@@ -92,9 +92,19 @@ public final class BoardTransitionCoordinator {
 
     /// Animate the board to `target`, touching only changed tiles.
     public func apply(_ target: [Character]) {
-        let normalized = normalizedLength(target)
+        let normalized = normalizedLength(target).map(Self.renderable)
+
+        // Diff against what the tiles are *actually* showing, not against the
+        // last target we recorded.
+        //
+        // Those two can disagree: cancelling a schedule leaves the tiles it
+        // never reached still displaying their old glyphs. Diffing against the
+        // recorded target would then treat those tiles as already correct and
+        // skip them on every future transition, stranding a letter on screen
+        // permanently. The tiles are the only honest source of truth.
+        let displayed = tiles.map(\.target)
         let transition = BoardTransition(
-            from: currentCells,
+            from: displayed,
             to: normalized,
             configuration: configuration,
             wave: wave
@@ -181,6 +191,13 @@ public final class BoardTransitionCoordinator {
     public func color(forTileAt index: Int) -> TileColor? {
         guard index < currentCells.count else { return nil }
         return coloring.color(forTileAt: index, glyph: currentCells[index])
+    }
+
+    /// What a tile can actually display. Applying the same rule here as the
+    /// tiles use keeps `currentCells` honest — otherwise an unrenderable glyph
+    /// would look like a permanently pending change on every diff.
+    static func renderable(_ glyph: Character) -> Character {
+        (CharacterWheel.standard.glyphs.contains(glyph) || glyph.isEmojiGlyph) ? glyph : " "
     }
 
     private func normalizedLength(_ cells: [Character]) -> [Character] {

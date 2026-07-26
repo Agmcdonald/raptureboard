@@ -7,9 +7,11 @@ import SwiftUI
 /// comes from `BoardLayout`, the same math the animating board uses.
 public struct BoardGridView: View {
     let cells: [[Character]]
+    let coloring: TileColoring
 
-    public init(cells: [[Character]]) {
+    public init(cells: [[Character]], coloring: TileColoring = TileColoring()) {
         self.cells = cells
+        self.coloring = coloring
     }
 
     public var body: some View {
@@ -19,10 +21,17 @@ public struct BoardGridView: View {
         GeometryReader { proxy in
             let layout = BoardLayout(columns: columns, rows: rows, fitting: proxy.size)
             VStack(spacing: layout.gap) {
-                ForEach(Array(cells.enumerated()), id: \.offset) { _, row in
+                ForEach(Array(cells.enumerated()), id: \.offset) { rowIndex, row in
                     HStack(spacing: layout.gap) {
-                        ForEach(Array(row.enumerated()), id: \.offset) { _, glyph in
-                            TileView(glyph: glyph, size: layout.tile)
+                        ForEach(Array(row.enumerated()), id: \.offset) { column, glyph in
+                            TileView(
+                                glyph: glyph,
+                                size: layout.tile,
+                                color: coloring.color(
+                                    forTileAt: rowIndex * columns + column,
+                                    glyph: glyph
+                                )
+                            )
                         }
                     }
                 }

@@ -19,7 +19,7 @@ struct MessageComposerView: View {
                     boardStatusCard
                     editor
                     noticeRows
-                    BoardPreviewView(draft: model.draft)
+                    BoardPreviewView(draft: model.draft, coloring: model.previewColoring)
                     actions
                     statusRow
                     presetsSection

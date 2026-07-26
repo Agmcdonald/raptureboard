@@ -174,7 +174,9 @@ public actor CloudBoardRepository: BoardRepository {
         pinBehavior: PinBehavior,
         ambientEnabled: Bool,
         ambientCategories: Set<QuoteCategory>,
-        rotationSeconds: Int
+        rotationSeconds: Int,
+        tileColorScheme: TileColorScheme,
+        blankTileColor: TileColor?
     ) async throws {
         if let accountError = await accountStatus() { throw accountError }
         try await ensureZone()
@@ -189,6 +191,8 @@ public actor CloudBoardRepository: BoardRepository {
         let sorted = ambientCategories.map(\.rawValue).sorted()
         ckRecord["ambientCategories"] = (try? JSONEncoder().encode(sorted))
             .flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+        ckRecord["tileColorScheme"] = tileColorScheme.rawValue
+        ckRecord["blankTileColor"] = blankTileColor?.rawValue
 
         do {
             _ = try await database.modifyRecords(
@@ -313,6 +317,8 @@ public actor CloudBoardRepository: BoardRepository {
         if let soundEnabled = record.soundEnabled {
             ckRecord["soundEnabled"] = Int64(soundEnabled ? 1 : 0)
         }
+        ckRecord["tileColorScheme"] = record.tileColorScheme.rawValue
+        ckRecord["blankTileColor"] = record.blankTileColor?.rawValue
     }
 
     static func decode(_ ckRecord: CKRecord) -> BoardRecord? {
@@ -331,7 +337,10 @@ public actor CloudBoardRepository: BoardRepository {
             // Prefer seconds; fall back to a legacy minutes-only record.
             rotationSeconds: (ckRecord["rotationSeconds"] as? Int64).map(Int.init)
                 ?? Int(ckRecord["rotationMinutes"] as? Int64 ?? 15) * 60,
-            soundEnabled: (ckRecord["soundEnabled"] as? Int64).map { $0 != 0 }
+            soundEnabled: (ckRecord["soundEnabled"] as? Int64).map { $0 != 0 },
+            tileColorScheme: (ckRecord["tileColorScheme"] as? String)
+                .flatMap(TileColorScheme.init(rawValue:)) ?? .charcoal,
+            blankTileColor: (ckRecord["blankTileColor"] as? String).flatMap(TileColor.init(rawValue:))
         )
     }
 }

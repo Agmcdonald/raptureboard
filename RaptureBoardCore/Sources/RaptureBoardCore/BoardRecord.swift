@@ -43,6 +43,10 @@ public struct BoardRecord: Equatable, Sendable {
     /// that predates this field.
     public var rotationSeconds: Int
     public var soundEnabled: Bool?
+    /// How tiles are coloured, and optionally a fixed colour for the blank
+    /// tiles around a message. Synced so the phone and TV agree.
+    public var tileColorScheme: TileColorScheme
+    public var blankTileColor: TileColor?
 
     /// Legacy view of the interval, rounded up so an old build never rotates
     /// faster than intended.
@@ -60,7 +64,9 @@ public struct BoardRecord: Equatable, Sendable {
         ambientEnabled: Bool = true,
         ambientCategories: Set<QuoteCategory> = [.books, .people, .proverbs],
         rotationSeconds: Int = 15 * 60,
-        soundEnabled: Bool? = nil
+        soundEnabled: Bool? = nil,
+        tileColorScheme: TileColorScheme = .charcoal,
+        blankTileColor: TileColor? = nil
     ) {
         self.content = content
         self.revision = revision
@@ -72,6 +78,8 @@ public struct BoardRecord: Equatable, Sendable {
         self.ambientCategories = ambientCategories
         self.rotationSeconds = rotationSeconds
         self.soundEnabled = soundEnabled
+        self.tileColorScheme = tileColorScheme
+        self.blankTileColor = blankTileColor
     }
 
     /// Categories are stored as a JSON array string so the field stays a simple

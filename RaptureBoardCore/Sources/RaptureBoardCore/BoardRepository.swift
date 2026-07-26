@@ -28,7 +28,9 @@ public protocol BoardRepository: Sendable {
         pinBehavior: PinBehavior,
         ambientEnabled: Bool,
         ambientCategories: Set<QuoteCategory>,
-        rotationSeconds: Int
+        rotationSeconds: Int,
+        tileColorScheme: TileColorScheme,
+        blankTileColor: TileColor?
     ) async throws
     /// What the TV is currently showing, if it has reported recently.
     func fetchStatus() async throws -> BoardStatus?
@@ -103,9 +105,13 @@ public actor InMemoryBoardRepository: BoardRepository {
         pinBehavior: PinBehavior,
         ambientEnabled: Bool,
         ambientCategories: Set<QuoteCategory>,
-        rotationSeconds: Int
+        rotationSeconds: Int,
+        tileColorScheme: TileColorScheme,
+        blankTileColor: TileColor?
     ) async throws {
         guard var record else { return }
+        record.tileColorScheme = tileColorScheme
+        record.blankTileColor = blankTileColor
         record.pinBehavior = pinBehavior
         record.ambientEnabled = ambientEnabled
         record.ambientCategories = ambientCategories

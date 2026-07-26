@@ -35,6 +35,34 @@ public enum TileColor: String, CaseIterable, Codable, Sendable {
 
     /// True when the tile is bright enough that an ivory glyph would wash out.
     public var prefersDarkGlyph: Bool { luminance > 0.5 }
+
+    /// The coloured-square emoji that stands for this colour in a message.
+    ///
+    /// Using real emoji rather than a private encoding means colour tiles are
+    /// typeable from the standard keyboard, survive a round trip through
+    /// CloudKit as ordinary text, and are obvious in the composer preview.
+    /// A row of 🟥 is a red stripe — which is what makes flags and pixel art
+    /// possible without a bespoke editor.
+    public var chip: Character {
+        switch self {
+        case .red: return "🟥"
+        case .orange: return "🟧"
+        case .yellow: return "🟨"
+        case .green: return "🟩"
+        case .blue: return "🟦"
+        case .violet: return "🟪"
+        }
+    }
+
+    /// The colour a chip character stands for, or nil if it isn't a chip.
+    public static func chipColor(for glyph: Character) -> TileColor? {
+        allCases.first { $0.chip == glyph }
+    }
+
+    /// Whether this glyph is a colour chip rather than something to read.
+    public static func isChip(_ glyph: Character) -> Bool {
+        chipColor(for: glyph) != nil
+    }
 }
 
 /// How the board colours its tiles.
@@ -69,21 +97,35 @@ public struct TileColoring: Equatable, Sendable {
     /// Blank tiles stay charcoal — colouring them would turn the board into a
     /// grid of squares and lose the message.
     public var colorsBlankTiles: Bool
+    /// A fixed colour for the empty tiles around a message, independent of the
+    /// scheme used for occupied ones. nil keeps them charcoal.
+    public var blankTileColor: TileColor?
 
     public init(
         scheme: TileColorScheme = .charcoal,
         seed: UInt64 = 0,
-        colorsBlankTiles: Bool = false
+        colorsBlankTiles: Bool = false,
+        blankTileColor: TileColor? = nil
     ) {
         self.scheme = scheme
         self.seed = seed
         self.colorsBlankTiles = colorsBlankTiles
+        self.blankTileColor = blankTileColor
     }
 
     /// The colour for the tile at `index`, or nil to use the default charcoal.
     public func color(forTileAt index: Int, glyph: Character) -> TileColor? {
+        // A colour chip in the message means that exact colour, whatever the
+        // scheme says. Explicit content outranks decoration.
+        if let chip = TileColor.chipColor(for: glyph) { return chip }
+
+        if glyph == " " {
+            // A chosen blank colour applies even in charcoal mode: it's the
+            // background of the board, not a decoration of the text.
+            if let blankTileColor { return blankTileColor }
+            guard scheme != .charcoal, colorsBlankTiles else { return nil }
+        }
         guard scheme != .charcoal else { return nil }
-        guard colorsBlankTiles || glyph != " " else { return nil }
 
         let palette = TileColor.allCases
         switch scheme {

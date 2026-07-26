@@ -298,6 +298,12 @@ final class BoardViewModel {
         if ambient.pinBehavior != record.pinBehavior {
             ambient.pinBehavior = record.pinBehavior
         }
+        if coordinator.coloring.scheme != record.tileColorScheme {
+            coordinator.coloring.scheme = record.tileColorScheme
+        }
+        if coordinator.coloring.blankTileColor != record.blankTileColor {
+            coordinator.coloring.blankTileColor = record.blankTileColor
+        }
     }
 
     /// A message the user sent. This pins the board — ambient rotation will not
@@ -351,6 +357,15 @@ final class BoardViewModel {
     func setTileColorScheme(_ scheme: TileColorScheme) {
         coordinator.coloring.scheme = scheme
         UserDefaults.standard.set(scheme.rawValue, forKey: "tileColorScheme")
+        pushSettings()
+    }
+
+    var blankTileColor: TileColor? { coordinator.coloring.blankTileColor }
+
+    func setBlankTileColor(_ color: TileColor?) {
+        coordinator.coloring.blankTileColor = color
+        UserDefaults.standard.set(color?.rawValue, forKey: "blankTileColor")
+        pushSettings()
     }
 
     func setRotationInterval(seconds: Int) {
@@ -384,7 +399,9 @@ final class BoardViewModel {
                 pinBehavior: ambient.pinBehavior,
                 ambientEnabled: ambient.policy.isAmbientEnabled,
                 ambientCategories: ambient.categories,
-                rotationSeconds: Int(ambient.policy.rotationInterval)
+                rotationSeconds: Int(ambient.policy.rotationInterval),
+                tileColorScheme: coordinator.coloring.scheme,
+                blankTileColor: coordinator.coloring.blankTileColor
             )
         }
     }
@@ -401,6 +418,8 @@ final class BoardViewModel {
            let scheme = TileColorScheme(rawValue: raw) {
             coordinator.coloring.scheme = scheme
         }
+        coordinator.coloring.blankTileColor = defaults.string(forKey: "blankTileColor")
+            .flatMap(TileColor.init(rawValue:))
         if let raw = defaults.stringArray(forKey: "tvAmbientCategories") {
             let restored = Set(raw.compactMap(QuoteCategory.init(rawValue:)))
             if !restored.isEmpty { ambient.categories = restored }

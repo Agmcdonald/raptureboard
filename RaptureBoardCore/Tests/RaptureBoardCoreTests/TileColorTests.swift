@@ -133,3 +133,80 @@ struct TileColoringTests {
         #expect(c.color(forTileAt: 8, glyph: "🎉") != nil)
     }
 }
+
+/// Colour chips make flags and pixel art possible from the ordinary keyboard.
+struct ColorChipTests {
+
+    @Test func everyColourHasADistinctChip() {
+        let chips = TileColor.allCases.map(\.chip)
+        #expect(Set(chips).count == chips.count)
+    }
+
+    @Test func chipsRoundTripToTheirColour() {
+        for color in TileColor.allCases {
+            #expect(TileColor.chipColor(for: color.chip) == color)
+            #expect(TileColor.isChip(color.chip))
+        }
+    }
+
+    @Test func ordinaryContentIsNotAChip() {
+        for glyph in ["A", "7", " ", ".", "😀", "🎉"] as [Character] {
+            #expect(!TileColor.isChip(glyph), "\(glyph) treated as a chip")
+        }
+    }
+
+    @Test func chipsSurviveFormattingAsSingleCells() {
+        // A row of chips must stay a row of chips — this is the flag case.
+        let flag = String(repeating: "🟥", count: 22)
+        let result = BoardFormatter().format(flag)
+        #expect(String(result.rows[0]) == flag)
+        #expect(result.replacedCharacters.isEmpty)
+    }
+
+    @Test func chipColourWinsOverTheScheme() {
+        // Explicit content outranks decoration.
+        let coloring = TileColoring(scheme: .randomPerTile, seed: 7)
+        #expect(coloring.color(forTileAt: 0, glyph: "🟦") == .blue)
+        #expect(coloring.color(forTileAt: 5, glyph: "🟩") == .green)
+    }
+
+    @Test func chipsWorkEvenInCharcoalMode() {
+        // Someone building a flag hasn't opted into a decorative scheme.
+        let coloring = TileColoring(scheme: .charcoal)
+        #expect(coloring.color(forTileAt: 0, glyph: "🟥") == .red)
+    }
+
+    @Test func aTwoColourFlagRendersAsExpected() {
+        let coloring = TileColoring(scheme: .charcoal)
+        let cells = Array(String(repeating: "🟦", count: 11) + String(repeating: "🟨", count: 11))
+        let colors = cells.enumerated().map { coloring.color(forTileAt: $0.offset, glyph: $0.element) }
+        #expect(colors.prefix(11).allSatisfy { $0 == .blue })
+        #expect(colors.suffix(11).allSatisfy { $0 == .yellow })
+    }
+}
+
+struct BlankTileColorTests {
+
+    @Test func blankColourAppliesEvenInCharcoalMode() {
+        // It's the board's background, not a decoration of the text.
+        let coloring = TileColoring(scheme: .charcoal, blankTileColor: .blue)
+        #expect(coloring.color(forTileAt: 0, glyph: " ") == .blue)
+    }
+
+    @Test func blankColourLeavesOccupiedTilesAlone() {
+        let coloring = TileColoring(scheme: .charcoal, blankTileColor: .blue)
+        #expect(coloring.color(forTileAt: 0, glyph: "A") == nil)
+    }
+
+    @Test func blankColourIsIndependentOfTheLetterScheme() {
+        let coloring = TileColoring(scheme: .randomPerMessage, seed: 3, blankTileColor: .green)
+        #expect(coloring.color(forTileAt: 0, glyph: " ") == .green)
+        let letter = coloring.color(forTileAt: 0, glyph: "A")
+        #expect(letter != nil)
+    }
+
+    @Test func noBlankColourKeepsBlanksCharcoal() {
+        let coloring = TileColoring(scheme: .randomPerTile, seed: 1)
+        #expect(coloring.color(forTileAt: 0, glyph: " ") == nil)
+    }
+}
