@@ -251,6 +251,7 @@ extension SyncError {
         case .networkUnavailable: return "Offline"
         case .serviceUnavailable: return "iCloud unavailable"
         case .quotaExceeded: return "iCloud storage full"
+        case .noBoardYet: return "No board yet"
         case .unknown: return "Sync problem"
         }
     }

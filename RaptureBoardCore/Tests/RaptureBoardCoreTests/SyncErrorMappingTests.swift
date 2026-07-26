@@ -43,10 +43,22 @@ struct SyncErrorMappingTests {
         let all: [SyncError] = [
             .noAccount, .restricted, .accountTemporarilyUnavailable,
             .networkUnavailable, .serviceUnavailable, .quotaExceeded,
-            .unknown("detail"),
+            .noBoardYet, .unknown("detail"),
         ]
         for error in all {
             #expect(!error.userGuidance.isEmpty)
         }
+    }
+
+    /// A schedule write with no board record yet must surface as a distinct,
+    /// meaningful error rather than being swallowed — see
+    /// `CloudBoardRepository.updateSchedule`.
+    @Test func noBoardYetIsDistinctFromEveryOtherCase() {
+        let others: [SyncError] = [
+            .noAccount, .restricted, .accountTemporarilyUnavailable,
+            .networkUnavailable, .serviceUnavailable, .quotaExceeded,
+            .unknown("detail"),
+        ]
+        #expect(!others.contains(.noBoardYet))
     }
 }

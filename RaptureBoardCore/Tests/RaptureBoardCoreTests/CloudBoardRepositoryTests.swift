@@ -101,6 +101,72 @@ struct CloudKitMappingTests {
     }
 }
 
+/// Regression coverage for the mechanism behind the Critical finding: a plain
+/// message send builds `desired` from just a handful of parameters (content,
+/// pin behaviour, ambient flag, categories, rotation) and leaves everything
+/// else at `BoardRecord`'s memberwise default. `CloudBoardRepository.saveActiveBoard`
+/// and `mergeAndRetry` must carry the fields that call does not own forward
+/// from the existing/server record before writing — otherwise `.changedKeys`
+/// happily uploads those defaults and wipes whatever was really there
+/// (this already silently reset `tileColorScheme`/`blankTileColor` on every
+/// send before scheduling existed, and would have wiped `schedule` too).
+struct BoardRecordFieldPreservationTests {
+
+    private func existingRecordWithRealSettings() -> BoardRecord {
+        BoardRecord(
+            content: "OLD MESSAGE",
+            revision: 5,
+            updatedAt: Date(timeIntervalSinceReferenceDate: 100),
+            writerDeviceID: "device-a",
+            tileColorScheme: .randomPerTile,
+            blankTileColor: .blue,
+            schedule: Schedule(rules: [
+                ScheduleRule(
+                    recurrence: .daily(days: .everyday, minuteOfDay: 23 * 60),
+                    action: .blank
+                )
+            ])
+        )
+    }
+
+    /// A bare `BoardRecord(content:revision:updatedAt:writerDeviceID:)` is
+    /// exactly what `saveActiveBoard` builds before any preservation step —
+    /// `schedule` lands on `.empty` purely from the memberwise default.
+    private func desiredFromASend(existing: BoardRecord) -> BoardRecord {
+        var desired = BoardRecord(
+            content: "NEW MESSAGE",
+            revision: existing.revision + 1,
+            updatedAt: Date(timeIntervalSinceReferenceDate: 200),
+            writerDeviceID: existing.writerDeviceID
+        )
+        desired.preserveFieldsNotOwnedByThisWrite(from: existing)
+        return desired
+    }
+
+    @Test func sendingAMessageWithNoScheduleOpinionPreservesTheExistingSchedule() {
+        let existing = existingRecordWithRealSettings()
+        let desired = desiredFromASend(existing: existing)
+        #expect(!desired.schedule.isEmpty)
+        #expect(desired.schedule == existing.schedule)
+    }
+
+    @Test func sendingAMessageWithNoTileColorOpinionPreservesTheExistingTileColoring() {
+        let existing = existingRecordWithRealSettings()
+        let desired = desiredFromASend(existing: existing)
+        #expect(desired.tileColorScheme == existing.tileColorScheme)
+        #expect(desired.blankTileColor == existing.blankTileColor)
+    }
+
+    /// The fields the write *does* own must still change — preservation must
+    /// not accidentally clobber the parameters the caller actually passed.
+    @Test func preservationDoesNotTouchTheFieldsThisWriteDoesOwn() {
+        let existing = existingRecordWithRealSettings()
+        let desired = desiredFromASend(existing: existing)
+        #expect(desired.content == "NEW MESSAGE")
+        #expect(desired.revision == existing.revision + 1)
+    }
+}
+
 struct InMemoryBoardRepositoryTests {
 
     private func fastRepository() -> InMemoryBoardRepository {

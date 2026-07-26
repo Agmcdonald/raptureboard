@@ -25,6 +25,11 @@ public enum SyncError: Error, Equatable, Sendable {
     case serviceUnavailable
     /// The user's iCloud storage quota is exhausted.
     case quotaExceeded
+    /// A schedule (or other board-dependent write) was attempted before any
+    /// message has ever been sent, so there is no board record to attach it
+    /// to. Distinct from every other case so a caller can tell "nothing to
+    /// write to yet" apart from a real sync failure.
+    case noBoardYet
     /// Anything not yet mapped explicitly.
     case unknown(String)
 
@@ -38,6 +43,7 @@ public enum SyncError: Error, Equatable, Sendable {
         case .networkUnavailable: return "offline"
         case .serviceUnavailable: return "iCloud busy"
         case .quotaExceeded: return "storage full"
+        case .noBoardYet: return "no board yet"
         case .unknown: return "push unavailable"
         }
     }
@@ -57,6 +63,8 @@ public enum SyncError: Error, Equatable, Sendable {
             return "iCloud is temporarily unavailable. The board will retry."
         case .quotaExceeded:
             return "Your iCloud storage is full."
+        case .noBoardYet:
+            return "Send a message from this phone at least once before adding a schedule — there's no board in iCloud yet."
         case .unknown(let detail):
             return "Something went wrong syncing with iCloud: \(detail)"
         }

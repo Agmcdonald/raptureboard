@@ -127,7 +127,7 @@ public actor CloudBoardRepository: BoardRepository {
         try await ensureZone()
 
         let existing = try? await database.record(for: recordID)
-        let desired = BoardRecord(
+        var desired = BoardRecord(
             content: content,
             revision: BoardRecord.nextRevision(
                 local: existing.flatMap { $0["revision"] as? Int64 } ?? 0,
@@ -140,6 +140,13 @@ public actor CloudBoardRepository: BoardRepository {
             ambientCategories: ambientCategories,
             rotationSeconds: rotationSeconds
         )
+        // This call only has an opinion about the fields above; everything
+        // else (schedule, tile colouring, sound) must survive unchanged
+        // rather than fall back to BoardRecord's memberwise defaults, or
+        // `.changedKeys` uploads those defaults as if they were deliberate.
+        if let existingState = existing.flatMap(Self.decode) {
+            desired.preserveFieldsNotOwnedByThisWrite(from: existingState)
+        }
 
         do {
             return try await write(desired, onto: existing)
@@ -213,9 +220,19 @@ public actor CloudBoardRepository: BoardRepository {
         if let accountError = await accountStatus() { throw accountError }
         try await ensureZone()
 
-        // No record yet means nothing has ever been sent; there is no board
-        // whose schedule could be changed.
-        guard let ckRecord = try? await database.record(for: recordID) else { return }
+        // Unlike `updateAmbientSettings`, "no record yet" is not a no-op
+        // here: settings without a board are meaningless, but a schedule is
+        // real user intent that would otherwise vanish silently — the caller
+        // sees no throw, keeps its optimistic local copy, and the rule
+        // appears saved when it was never written anywhere.
+        guard let ckRecord = try? await database.record(for: recordID) else {
+            throw SyncError.noBoardYet
+        }
+        // Refuse to upload "[]" over real rules — see
+        // `Schedule.wouldSilentlyDiscardRulesIfWritten`.
+        guard !schedule.wouldSilentlyDiscardRulesIfWritten else {
+            throw SyncError.unknown("The schedule failed to encode; refusing to save so the existing rules aren't lost.")
+        }
         ckRecord["schedule"] = schedule.encoded() as NSString
 
         do {
@@ -283,6 +300,13 @@ public actor CloudBoardRepository: BoardRepository {
     }
 
     private func write(_ record: BoardRecord, onto existing: CKRecord?) async throws -> BoardRecord {
+        // Refuse to upload "[]" over real rules — see
+        // `Schedule.wouldSilentlyDiscardRulesIfWritten`. Every write of a
+        // full `BoardRecord` (a send, a clear, a conflict merge) goes
+        // through here, so this one guard covers all of them.
+        guard !record.schedule.wouldSilentlyDiscardRulesIfWritten else {
+            throw SyncError.unknown("The schedule failed to encode; refusing to save so the existing rules aren't lost.")
+        }
         let ckRecord = existing ?? CKRecord(recordType: BoardRecord.recordType, recordID: recordID)
         Self.encode(record, into: ckRecord)
         // .changedKeys so a write only claims the fields it actually touched.
@@ -311,6 +335,10 @@ public actor CloudBoardRepository: BoardRepository {
         // arrived in the meantime — but only by exactly one revision, keeping
         // the sequence honest.
         var merged = desired
+        // `desired` preserved fields from whatever was on the server *before*
+        // this conflict; `serverState` is what actually won the race, so it
+        // is the freshest truth for the fields this write does not own.
+        merged.preserveFieldsNotOwnedByThisWrite(from: serverState)
         merged.revision = BoardRecord.nextRevision(local: desired.revision, server: serverState.revision)
         merged.updatedAt = Date()
 

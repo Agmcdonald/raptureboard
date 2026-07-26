@@ -158,4 +158,21 @@ struct ScheduleTests {
         #expect(schedule.rules.count == 2)
         #expect(schedule.rules.map(\.action) == [.blank, .show("SURVIVED")])
     }
+
+    // MARK: Write-path guard (same failure mode as the schedule-wiping defect)
+
+    /// A genuinely empty schedule really does encode to "[]" — that is not
+    /// the failure this guards against, and must not be flagged.
+    @Test func anEmptyScheduleNeverCountsAsSilentlyDiscardingRules() {
+        #expect(Schedule.empty.encoded() == "[]")
+        #expect(Schedule.empty.wouldSilentlyDiscardRulesIfWritten == false)
+    }
+
+    /// Ordinary encoding of real rules never produces "[]", so the guard
+    /// must not false-positive on the path every normal save takes.
+    @Test func aNonEmptyScheduleThatEncodesNormallyIsNotFlagged() {
+        let schedule = Schedule(rules: [daily(23 * 60, .blank)])
+        #expect(schedule.encoded() != "[]")
+        #expect(schedule.wouldSilentlyDiscardRulesIfWritten == false)
+    }
 }

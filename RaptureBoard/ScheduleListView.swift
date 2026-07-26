@@ -31,6 +31,7 @@ struct ScheduleListView: View {
             List {
                 Section {
                     headerCard
+                    errorBanner
                 }
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())
@@ -135,6 +136,30 @@ struct ScheduleListView: View {
     private func nextDescription(at now: Date) -> String? {
         guard let next = model.schedule.nextTransition(after: now) else { return nil }
         return "Next: \(next.rule.summary) \(Self.relative(next.date, from: now))"
+    }
+
+    /// A failed save silently rolled the change back out of the list with no
+    /// explanation — this is the explanation. Mirrors how `SyncError` is
+    /// surfaced in `MessageComposerView`'s status row.
+    @ViewBuilder
+    private var errorBanner: some View {
+        if let error = model.scheduleError {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "exclamationmark.circle.fill")
+                    .foregroundStyle(BoardPalette.primaryAction)
+                Text(error.userGuidance)
+                    .font(.footnote)
+                    .foregroundStyle(BoardPalette.glyph.opacity(0.9))
+                Spacer(minLength: 0)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(BoardPalette.primaryAction.opacity(0.12))
+            )
+            .accessibilityElement(children: .combine)
+        }
     }
 
     /// Local relative-time text. Schedule rules can sit days out, unlike

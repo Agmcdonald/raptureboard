@@ -114,6 +114,25 @@ public struct BoardRecord: Equatable, Sendable {
         max(local, server ?? 0) + 1
     }
 
+    /// Carries forward every field this write does not own from `existing`.
+    ///
+    /// A call like sending a message only has an opinion about a handful of
+    /// fields (content, pin behaviour, ambient settings, rotation); the rest
+    /// come from `BoardRecord`'s memberwise defaults unless something
+    /// explicitly restates them. Because CloudKit writes use `.changedKeys`,
+    /// assigning a default is indistinguishable from a deliberate change —
+    /// it uploads and wins. This is the mechanism that already reset
+    /// `tileColorScheme`/`blankTileColor` on every send before scheduling
+    /// existed, and would silently wipe `schedule` too. Call this on the
+    /// record about to be written, before it goes anywhere near CloudKit, so
+    /// the next field added here does not reintroduce the bug.
+    public mutating func preserveFieldsNotOwnedByThisWrite(from existing: BoardRecord) {
+        soundEnabled = existing.soundEnabled
+        tileColorScheme = existing.tileColorScheme
+        blankTileColor = existing.blankTileColor
+        schedule = existing.schedule
+    }
+
     /// Which of two competing records should win.
     ///
     /// Newest wins: the higher revision, then the later `updatedAt`, and

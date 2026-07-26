@@ -96,4 +96,18 @@ extension Schedule: Codable {
         else { return .empty }
         return schedule
     }
+
+    /// True when writing `encoded()`'s current value would silently replace
+    /// real rules with none.
+    ///
+    /// `"[]"` is only ever the honest encoding of a genuinely empty
+    /// schedule — encoding a non-empty array of rules cannot itself produce
+    /// it, so seeing both `!isEmpty` and `"[]"` together means the encoder
+    /// failed and `encoded()` fell back to its default. That is the same
+    /// failure mode as the Critical schedule-wiping defect, one layer down:
+    /// the write path must refuse to persist this rather than silently
+    /// uploading "no rules" over whatever was really there.
+    public var wouldSilentlyDiscardRulesIfWritten: Bool {
+        !isEmpty && encoded() == "[]"
+    }
 }

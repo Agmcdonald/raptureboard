@@ -77,6 +77,15 @@ final class BoardViewModel {
     /// A `.show` or `.blank` rule holds the board until the next transition,
     /// or ambient rotation would replace it within a minute.
     private var isScheduledMessageShowing = false
+    /// True specifically while a `.blank` rule is the active one — narrower
+    /// than `isScheduledMessageShowing`, which is also true for `.show`.
+    /// Burn-in decoration must not paint coloured chips across an otherwise
+    /// dark board: that directly undoes the one action whose whole purpose
+    /// is the board getting out of the way. Derived the same way and on the
+    /// same schedule as `isScheduledMessageShowing`, for the same reason —
+    /// a deleted or disabled `.blank` rule must release decoration again on
+    /// the very next evaluation.
+    private var isScheduledBlank = false
     /// True while the transition currently in flight is schedule-driven, so
     /// `onComplete` knows not to persist it. The cache must keep holding
     /// what a human sent — a relaunch restores that and lets
@@ -207,6 +216,10 @@ final class BoardViewModel {
                 guard let self else { return }
                 guard self.decoration.isEnabled else { continue }
                 guard !self.coordinator.isAnimating else { continue }
+                // A `.blank` rule leaves every tile empty on purpose; painting
+                // coloured chips across them defeats the one action whose
+                // whole point is the board getting out of the way.
+                guard !self.isScheduledBlank else { continue }
                 guard self.decoration.shouldAdvance(
                     lastChange: self.decorationLastChange, now: Date()
                 ) else { continue }
@@ -467,12 +480,18 @@ final class BoardViewModel {
     private func evaluateSchedule(now: Date = Date()) {
         if !ambient.isPinned {
             switch schedule.activeRule(at: now, calendar: .current)?.action {
-            case .show, .blank:
+            case .show:
                 ambient.scheduledCategories = nil
                 isScheduledMessageShowing = true
+                isScheduledBlank = false
+            case .blank:
+                ambient.scheduledCategories = nil
+                isScheduledMessageShowing = true
+                isScheduledBlank = true
             case .ambient(let categories):
                 ambient.scheduledCategories = categories
                 isScheduledMessageShowing = false
+                isScheduledBlank = false
             case nil:
                 // No rule governs `now` — release any hold a since-deleted or
                 // since-disabled rule left behind. This is the fix: previously
@@ -483,6 +502,7 @@ final class BoardViewModel {
                 // `ambient.scheduledCategories`) with no rule left to clear it.
                 ambient.scheduledCategories = nil
                 isScheduledMessageShowing = false
+                isScheduledBlank = false
             }
         }
 
