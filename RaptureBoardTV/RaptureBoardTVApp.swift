@@ -2,6 +2,8 @@ import SwiftUI
 
 @main
 struct RaptureBoardTVApp: App {
+    @UIApplicationDelegateAdaptor(RemoteNotificationRouter.self) private var notifications
+
     var body: some Scene {
         WindowGroup {
             #if DEBUG

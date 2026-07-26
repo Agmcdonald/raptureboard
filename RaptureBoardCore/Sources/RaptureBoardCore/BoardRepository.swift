@@ -16,7 +16,7 @@ public protocol BoardRepository: Sendable {
         pinBehavior: PinBehavior,
         ambientEnabled: Bool,
         ambientCategories: Set<QuoteCategory>,
-        rotationMinutes: Int
+        rotationSeconds: Int
     ) async throws -> BoardRecord
     /// Clear the board back to ambient rotation.
     @discardableResult
@@ -57,7 +57,7 @@ public actor InMemoryBoardRepository: BoardRepository {
         pinBehavior: PinBehavior,
         ambientEnabled: Bool,
         ambientCategories: Set<QuoteCategory>,
-        rotationMinutes: Int
+        rotationSeconds: Int
     ) async throws -> BoardRecord {
         try await Task.sleep(for: latency)
         if let error = takeError() { throw error }
@@ -69,7 +69,7 @@ public actor InMemoryBoardRepository: BoardRepository {
             pinBehavior: pinBehavior,
             ambientEnabled: ambientEnabled,
             ambientCategories: ambientCategories,
-            rotationMinutes: rotationMinutes
+            rotationSeconds: rotationSeconds
         )
         record = updated
         return updated
@@ -82,7 +82,7 @@ public actor InMemoryBoardRepository: BoardRepository {
             pinBehavior: record?.pinBehavior ?? .forever,
             ambientEnabled: record?.ambientEnabled ?? true,
             ambientCategories: record?.ambientCategories ?? [.books, .people, .proverbs],
-            rotationMinutes: record?.rotationMinutes ?? 15
+            rotationSeconds: record?.rotationSeconds ?? 15 * 60
         )
     }
 

@@ -52,6 +52,22 @@ public struct AmbientPolicy: Equatable, Sendable {
 
     public static let standard = AmbientPolicy()
 
+    /// Intervals offered on both platforms. The short ones are genuinely handy
+    /// for testing, and 30 s / 1 min are legitimate choices for a board someone
+    /// is actively watching.
+    public static let intervalChoices: [Int] = [30, 60, 300, 900, 1800, 3600, 7200]
+
+    /// Human label for an interval in seconds.
+    public static func intervalLabel(seconds: Int) -> String {
+        switch seconds {
+        case ..<60: return "\(seconds) seconds"
+        case 60: return "1 minute"
+        case ..<3600: return "\(seconds / 60) minutes"
+        case 3600: return "1 hour"
+        default: return "\(seconds / 3600) hours"
+        }
+    }
+
     /// Whether a user message posted at `pinnedAt` still holds the board.
     public func isPinned(pinnedAt: Date, behavior: PinBehavior, now: Date) -> Bool {
         switch behavior {

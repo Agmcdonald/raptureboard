@@ -55,6 +55,18 @@ final class AmbientModeController {
 
     var quoteCount: Int { catalog?.entries.count ?? 0 }
 
+    /// How many bundled quotes a category actually has — shown in the TV menu
+    /// so an empty category is visible before it's selected rather than after.
+    func quoteCount(in category: QuoteCategory) -> Int {
+        catalog?.entries.filter { $0.categories.contains(category) }.count ?? 0
+    }
+
+    /// Bring the next rotation forward so a settings change is felt at once
+    /// instead of after the remainder of the old interval.
+    func rotateSoon(now: Date = Date()) {
+        lastRotation = now.addingTimeInterval(-policy.rotationInterval)
+    }
+
     /// Pool for right now: seasonal pools open and close by the local date.
     func availableQuotes(now: Date = Date()) -> [Quote] {
         catalog?.eligible(on: now, categories: categories) ?? []

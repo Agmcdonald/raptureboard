@@ -34,8 +34,8 @@ final class ComposerViewModel {
     var ambientEnabled: Bool {
         didSet { UserDefaults.standard.set(ambientEnabled, forKey: "ambientEnabled") }
     }
-    var rotationMinutes: Int {
-        didSet { UserDefaults.standard.set(rotationMinutes, forKey: "rotationMinutes") }
+    var rotationSeconds: Int {
+        didSet { UserDefaults.standard.set(rotationSeconds, forKey: "rotationSeconds") }
     }
     var categories: Set<QuoteCategory> {
         didSet {
@@ -48,7 +48,7 @@ final class ComposerViewModel {
         let defaults = UserDefaults.standard
         pinBehavior = (defaults.string(forKey: "pinBehavior").flatMap(PinBehavior.init(rawValue:))) ?? .forever
         ambientEnabled = defaults.object(forKey: "ambientEnabled") as? Bool ?? true
-        rotationMinutes = defaults.object(forKey: "rotationMinutes") as? Int ?? 15
+        rotationSeconds = defaults.object(forKey: "rotationSeconds") as? Int ?? 15 * 60
         let stored = defaults.stringArray(forKey: "ambientCategories")?.compactMap(QuoteCategory.init(rawValue:))
         // Film and TV ship with no quotes (see Design/QUOTE-POLICY.md), so the
         // default selection is the categories that actually have content.
@@ -84,7 +84,7 @@ final class ComposerViewModel {
                 pinBehavior: pinBehavior,
                 ambientEnabled: ambientEnabled,
                 ambientCategories: categories,
-                rotationMinutes: rotationMinutes
+                rotationSeconds: rotationSeconds
             )
             sendState = .saved(at: Date())
         } catch let error as SyncError {

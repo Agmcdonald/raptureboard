@@ -27,7 +27,7 @@ struct CloudKitMappingTests {
             pinBehavior: .hours(4),
             ambientEnabled: false,
             ambientCategories: [.books, .proverbs],
-            rotationMinutes: 30,
+            rotationSeconds: 30 * 60,
             soundEnabled: true
         )
     }
@@ -46,7 +46,7 @@ struct CloudKitMappingTests {
         CloudBoardRepository.encode(sample(), into: ck)
         #expect(ck["pinBehavior"] as? String == "hours-4")
         #expect(ck["ambientEnabled"] as? Int64 == 0)
-        #expect(ck["rotationMinutes"] as? Int64 == 30)
+        #expect(ck["rotationSeconds"] as? Int64 == 1800)
         #expect(ck["ambientCategories"] as? String == "[\"books\",\"proverbs\"]")
     }
 
@@ -63,7 +63,7 @@ struct CloudKitMappingTests {
         #expect(decoded?.revision == 0)
         #expect(decoded?.pinBehavior == .forever)
         #expect(decoded?.ambientEnabled == true)
-        #expect(decoded?.rotationMinutes == 15)
+        #expect(decoded?.rotationSeconds == 15 * 60)
         #expect(decoded?.soundEnabled == nil)
     }
 
@@ -112,7 +112,7 @@ struct InMemoryBoardRepositoryTests {
             pinBehavior: .forever,
             ambientEnabled: true,
             ambientCategories: [.books],
-            rotationMinutes: 15
+            rotationSeconds: 15 * 60
         )
         let fetched = try await repo.fetchActiveBoard()
         #expect(fetched?.content == "HELLO")
@@ -126,7 +126,7 @@ struct InMemoryBoardRepositoryTests {
         for text in ["ONE", "TWO", "THREE"] {
             let saved = try await repo.saveActiveBoard(
                 content: text, pinBehavior: .forever, ambientEnabled: true,
-                ambientCategories: [.books], rotationMinutes: 15
+                ambientCategories: [.books], rotationSeconds: 15 * 60
             )
             revisions.append(saved.revision)
         }
@@ -138,12 +138,12 @@ struct InMemoryBoardRepositoryTests {
         let repo = fastRepository()
         try await repo.saveActiveBoard(
             content: "PINNED", pinBehavior: .hours(4), ambientEnabled: false,
-            ambientCategories: [.proverbs], rotationMinutes: 30
+            ambientCategories: [.proverbs], rotationSeconds: 30 * 60
         )
         let cleared = try await repo.clearActiveBoard()
         #expect(cleared.content == "")
         #expect(cleared.pinBehavior == .hours(4))
-        #expect(cleared.rotationMinutes == 30)
+        #expect(cleared.rotationSeconds == 30 * 60)
     }
 
     @Test func injectedErrorSurfacesThenClears() async throws {

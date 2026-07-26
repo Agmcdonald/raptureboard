@@ -38,6 +38,10 @@ final class SoundEngine {
     /// TV-local preference; the board still animates when sound is off.
     var isEnabled = true
 
+    /// Buffers scheduled onto a stopped engine are discarded, so every trigger
+    /// checks the engine is actually running rather than merely built.
+    private var isReadyToPlay: Bool { isPrepared && engine.isRunning }
+
     init(policy: SoundPolicy = .standard) {
         self.policy = policy
     }
@@ -70,29 +74,48 @@ final class SoundEngine {
         engine.attach(bedPlayer)
         engine.connect(bedPlayer, to: engine.mainMixerNode, format: bedBuffer?.format ?? format)
 
+        isPrepared = true
+        startEngine()
+    }
+
+    /// Release the audio hardware while the board isn't frontmost. The graph
+    /// and decoded buffers are kept — `isPrepared` means "built", not
+    /// "running", so returning to the app restarts rather than rebuilds.
+    func stop() {
+        guard isPrepared else { return }
+        engine.stop()
+        #if !os(macOS)
+        try? AVAudioSession.sharedInstance().setActive(false)
+        #endif
+    }
+
+    /// Restart after backgrounding or an interruption from another app.
+    func resumeAfterInterruption() {
+        // If the graph was never built (or failed to build), build it now.
+        guard isPrepared else {
+            prepare()
+            return
+        }
+        guard !engine.isRunning else { return }
+        startEngine()
+    }
+
+    /// Bring the engine up and put every player node back into playback.
+    ///
+    /// Restarting the players is not optional: `engine.stop()` stops the nodes
+    /// attached to it, and a node that isn't playing silently swallows every
+    /// buffer scheduled onto it. That is exactly how the board could look alive
+    /// and sound dead after returning from the Home screen.
+    private func startEngine() {
+        configureSession()
         do {
             engine.prepare()
             try engine.start()
             voices.forEach { $0.player.play() }
             bedPlayer.play()
-            isPrepared = true
         } catch {
             // Audio is a nicety; never take the board down with it.
-            isPrepared = false
         }
-    }
-
-    func stop() {
-        guard isPrepared else { return }
-        engine.stop()
-        isPrepared = false
-    }
-
-    /// Restart after a lifecycle interruption (foregrounding, audio session
-    /// taken by another app).
-    func resumeAfterInterruption() {
-        guard isPrepared, !engine.isRunning else { return }
-        try? engine.start()
     }
 
     private func configureSession() {
@@ -132,7 +155,7 @@ final class SoundEngine {
     /// clicks; clicks themselves always keep playing so the audio ends when the
     /// tiles do, however long the reel takes.
     func transitionStarted(changedTiles: Int) {
-        guard isEnabled, isPrepared else { return }
+        guard isEnabled, isReadyToPlay else { return }
         if policy.voicing(changedTiles: changedTiles).playsBed {
             playBed()
         }
@@ -141,7 +164,7 @@ final class SoundEngine {
     /// One flap struck. Called at the animation's midpoint, so the click lands
     /// with the visual impact rather than at the start of the transition.
     func impact() {
-        guard isEnabled, isPrepared else { return }
+        guard isEnabled, isReadyToPlay else { return }
         guard !clickBuffers.isEmpty, !voices.isEmpty else { return }
         guard policy.canStartVoice(active: activeVoices) else { return }
 

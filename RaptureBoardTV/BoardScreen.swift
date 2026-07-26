@@ -28,6 +28,7 @@ struct BoardScreen: View {
             if showOverlay {
                 TVSettingsOverlay(model: model) { showOverlay = false }
                     .transition(.opacity)
+                    .zIndex(1)
             }
         }
         .animation(.easeInOut(duration: 0.2), value: showOverlay)
@@ -38,6 +39,10 @@ struct BoardScreen: View {
             // sleep settings — that honesty is part of ADR-002.
             UIApplication.shared.isIdleTimerDisabled = true
             model.start()
+            // Route CloudKit change notifications into a debounced refetch.
+            RemoteNotificationRouter.onChange = { [model] in
+                await model.handleChangeNotification()
+            }
             #if DEBUG
             model.startBoardDemoIfRequested()
             #endif

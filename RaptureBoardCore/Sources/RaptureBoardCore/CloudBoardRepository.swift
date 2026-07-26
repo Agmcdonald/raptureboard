@@ -63,6 +63,40 @@ public actor CloudBoardRepository: BoardRepository {
         }
     }
 
+    // MARK: Change notifications
+
+    /// Deterministic ID, so re-running this is idempotent rather than piling up
+    /// duplicate subscriptions on the account.
+    static let subscriptionID = "board-zone-changes"
+
+    /// Ask CloudKit to notify this device when the board changes.
+    ///
+    /// Push is treated as a *hint*, never as payload truth: the notification
+    /// carries no content, and the app always refetches the authoritative
+    /// record. Delivery is not guaranteed, which is why foreground and periodic
+    /// reconciliation still exist.
+    public func ensureSubscription() async throws {
+        try await ensureZone()
+        let subscription = CKRecordZoneSubscription(
+            zoneID: zoneID,
+            subscriptionID: Self.subscriptionID
+        )
+        let notification = CKSubscription.NotificationInfo()
+        // Silent: no banner, no sound — this is a data signal, not a message
+        // for the person in the room.
+        notification.shouldSendContentAvailable = true
+        subscription.notificationInfo = notification
+
+        do {
+            _ = try await database.modifySubscriptions(saving: [subscription], deleting: [])
+        } catch let error as CKError where error.code == .serverRejectedRequest {
+            // Already registered — the desired end state.
+            return
+        } catch {
+            throw SyncError(mapping: error)
+        }
+    }
+
     // MARK: Fetch
 
     public func fetchActiveBoard() async throws -> BoardRecord? {
@@ -87,7 +121,7 @@ public actor CloudBoardRepository: BoardRepository {
         pinBehavior: PinBehavior,
         ambientEnabled: Bool,
         ambientCategories: Set<QuoteCategory>,
-        rotationMinutes: Int
+        rotationSeconds: Int
     ) async throws -> BoardRecord {
         if let accountError = await accountStatus() { throw accountError }
         try await ensureZone()
@@ -104,7 +138,7 @@ public actor CloudBoardRepository: BoardRepository {
             pinBehavior: pinBehavior,
             ambientEnabled: ambientEnabled,
             ambientCategories: ambientCategories,
-            rotationMinutes: rotationMinutes
+            rotationSeconds: rotationSeconds
         )
 
         do {
@@ -126,7 +160,7 @@ public actor CloudBoardRepository: BoardRepository {
             pinBehavior: existing?.pinBehavior ?? .forever,
             ambientEnabled: existing?.ambientEnabled ?? true,
             ambientCategories: existing?.ambientCategories ?? [.books, .people, .proverbs],
-            rotationMinutes: existing?.rotationMinutes ?? 15
+            rotationSeconds: existing?.rotationSeconds ?? 15 * 60
         )
     }
 
@@ -183,6 +217,8 @@ public actor CloudBoardRepository: BoardRepository {
         ckRecord["pinBehavior"] = record.pinBehavior.rawValue
         ckRecord["ambientEnabled"] = Int64(record.ambientEnabled ? 1 : 0)
         ckRecord["ambientCategories"] = record.encodedCategories
+        ckRecord["rotationSeconds"] = Int64(record.rotationSeconds)
+        // Written for builds that predate rotationSeconds; harmless otherwise.
         ckRecord["rotationMinutes"] = Int64(record.rotationMinutes)
         if let soundEnabled = record.soundEnabled {
             ckRecord["soundEnabled"] = Int64(soundEnabled ? 1 : 0)
@@ -202,7 +238,9 @@ public actor CloudBoardRepository: BoardRepository {
             pinBehavior: (ckRecord["pinBehavior"] as? String).flatMap(PinBehavior.init(rawValue:)) ?? .forever,
             ambientEnabled: (ckRecord["ambientEnabled"] as? Int64 ?? 1) != 0,
             ambientCategories: BoardRecord.decodeCategories(ckRecord["ambientCategories"] as? String),
-            rotationMinutes: Int(ckRecord["rotationMinutes"] as? Int64 ?? 15),
+            // Prefer seconds; fall back to a legacy minutes-only record.
+            rotationSeconds: (ckRecord["rotationSeconds"] as? Int64).map(Int.init)
+                ?? Int(ckRecord["rotationMinutes"] as? Int64 ?? 15) * 60,
             soundEnabled: (ckRecord["soundEnabled"] as? Int64).map { $0 != 0 }
         )
     }

@@ -9,7 +9,6 @@ struct AmbientSettingsView: View {
     @Bindable var model: ComposerViewModel
     @Environment(\.dismiss) private var dismiss
 
-    private static let rotationChoices = [5, 15, 30, 60, 120]
 
     var body: some View {
         NavigationStack {
@@ -123,10 +122,9 @@ struct AmbientSettingsView: View {
         HStack {
             Label("Rotation", systemImage: "clock")
             Spacer()
-            Picker("Rotation", selection: $model.rotationMinutes) {
-                ForEach(Self.rotationChoices, id: \.self) { minutes in
-                    Text(minutes < 60 ? "\(minutes) minutes" : "\(minutes / 60) hour\(minutes == 60 ? "" : "s")")
-                        .tag(minutes)
+            Picker("Rotation", selection: $model.rotationSeconds) {
+                ForEach(AmbientPolicy.intervalChoices, id: \.self) { seconds in
+                    Text(AmbientPolicy.intervalLabel(seconds: seconds)).tag(seconds)
                 }
             }
             .labelsHidden()

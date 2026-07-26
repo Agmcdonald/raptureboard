@@ -37,8 +37,18 @@ public struct BoardRecord: Equatable, Sendable {
     public var pinBehavior: PinBehavior
     public var ambientEnabled: Bool
     public var ambientCategories: Set<QuoteCategory>
-    public var rotationMinutes: Int
+    /// Rotation interval in **seconds**. Sub-minute intervals are genuinely
+    /// useful (mostly for testing, but 30s is a legitimate choice), which whole
+    /// minutes cannot express. `rotationMinutes` is still written for any build
+    /// that predates this field.
+    public var rotationSeconds: Int
     public var soundEnabled: Bool?
+
+    /// Legacy view of the interval, rounded up so an old build never rotates
+    /// faster than intended.
+    public var rotationMinutes: Int {
+        max(1, Int((Double(rotationSeconds) / 60).rounded(.up)))
+    }
 
     public init(
         content: String,
@@ -49,7 +59,7 @@ public struct BoardRecord: Equatable, Sendable {
         pinBehavior: PinBehavior = .forever,
         ambientEnabled: Bool = true,
         ambientCategories: Set<QuoteCategory> = [.books, .people, .proverbs],
-        rotationMinutes: Int = 15,
+        rotationSeconds: Int = 15 * 60,
         soundEnabled: Bool? = nil
     ) {
         self.content = content
@@ -60,7 +70,7 @@ public struct BoardRecord: Equatable, Sendable {
         self.pinBehavior = pinBehavior
         self.ambientEnabled = ambientEnabled
         self.ambientCategories = ambientCategories
-        self.rotationMinutes = rotationMinutes
+        self.rotationSeconds = rotationSeconds
         self.soundEnabled = soundEnabled
     }
 

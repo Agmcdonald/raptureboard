@@ -22,7 +22,8 @@ and no query-before-update race.
 | `pinBehavior` | String | — | `forever`, `hours-N`, or `next-rotation`. |
 | `ambientEnabled` | Int64 | — | `0`/`1`. Whether ambient quotes run when nothing is pinned. |
 | `ambientCategories` | String | — | JSON array of category names, e.g. `["books","people"]`. |
-| `rotationMinutes` | Int64 | — | Ambient rotation interval. |
+| `rotationSeconds` | Int64 | — | Ambient rotation interval. Seconds, because 30 s is a legitimate choice that whole minutes cannot express. |
+| `rotationMinutes` | Int64 | — | Legacy mirror of the above, rounded **up** so an older build never rotates faster than intended. Written but never preferred on read. |
 | `soundEnabled` | Int64 | — | Optional. Absent means the TV keeps its local preference. |
 
 `animationStyle` from the original design is intentionally **not** created yet —
@@ -40,6 +41,28 @@ revision, then later `updatedAt`, then a stable comparison of `writerDeviceID`.
 That last tiebreak looks like paranoia but isn't: without a total order, two
 devices writing in the same instant can each conclude they won and the board
 never converges. It is covered by `BoardRecordTests`.
+
+## Change notifications
+
+A `CKRecordZoneSubscription` on `BoardZone` with the deterministic subscription
+ID **`board-zone-changes`**, registered by `CloudBoardRepository
+.ensureSubscription()`. The deterministic ID keeps re-registration idempotent
+instead of accumulating duplicate subscriptions on the account.
+
+`shouldSendContentAvailable = true` and nothing else: the notification is
+**silent**, carries no payload worth reading, and exists only to say "something
+changed". The app always refetches the authoritative record.
+
+Push is never trusted as the delivery mechanism. `RefreshPolicy` debounces
+duplicate notifications (CloudKit can deliver the same change more than once,
+and replaying a transition looks like a glitch) and runs a periodic
+reconciliation while the board is frontmost, which covers every push that was
+delayed, dropped, or never sent.
+
+Requires the **Remote Notifications** capability and `aps-environment` in both
+targets' entitlements — present in both. Note that `aps-environment` is
+`development`; distribution builds need `production`, which Xcode substitutes
+automatically when archiving with a distribution profile.
 
 ## Deploying to production
 

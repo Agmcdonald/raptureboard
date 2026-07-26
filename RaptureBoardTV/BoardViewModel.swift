@@ -18,6 +18,12 @@ final class BoardViewModel {
     private let formatter = BoardFormatter()
     let ambient = AmbientModeController()
     private var rotationTask: Task<Void, Never>?
+    private var reconcileTask: Task<Void, Never>?
+    private let refreshPolicy = RefreshPolicy.standard
+    /// When a fetch was last *attempted* — successful or not. Debouncing on
+    /// attempts rather than successes stops a failing network from turning
+    /// every duplicate notification into another doomed request.
+    private var lastFetchAttempt: Date?
     private let repository: BoardRepository
     private let cache: BoardCache
     let screenCare = ScreenCarePolicy.standard
@@ -97,6 +103,7 @@ final class BoardViewModel {
         guard !hasShownFirstBoard else { return }
         hasShownFirstBoard = true
         sound.prepare()
+        restoreLocalAmbientSettings()
 
         if let cached = cache.load(), let cells = cached.cells() {
             coordinator.setImmediately(cells)
@@ -114,6 +121,8 @@ final class BoardViewModel {
         }
         lastContentChange = Date()
         startRotation()
+        startReconciliation()
+        registerForChanges()
     }
 
     /// Ambient rotation ticks often and cheaply; the policy decides whether
@@ -142,9 +151,41 @@ final class BoardViewModel {
         lastContentChange = Date()
     }
 
+    /// A change notification arrived. Debounced, because CloudKit can deliver
+    /// the same change more than once and replaying a transition looks broken.
+    func handleChangeNotification() async {
+        guard refreshPolicy.shouldFetchForNotification(lastFetch: lastFetchAttempt, now: Date()) else {
+            return
+        }
+        await refresh()
+    }
+
+    /// The safety net for pushes that were delayed, dropped, or never sent.
+    /// Runs only while the board is frontmost.
+    private func startReconciliation() {
+        reconcileTask?.cancel()
+        reconcileTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(5))
+                guard let self else { return }
+                guard self.refreshPolicy.shouldReconcile(lastFetch: self.lastFetchAttempt, now: Date())
+                else { continue }
+                await self.refresh()
+            }
+        }
+    }
+
+    /// Register for change notifications. Failure is not fatal — it only means
+    /// updates arrive on the reconcile interval instead of instantly.
+    private func registerForChanges() {
+        guard let cloud = repository as? CloudBoardRepository else { return }
+        Task { try? await cloud.ensureSubscription() }
+    }
+
     func refresh() async {
         guard !isRefreshing else { return }
         isRefreshing = true
+        lastFetchAttempt = Date()
         defer { isRefreshing = false }
         do {
             let record = try await repository.fetchActiveBoard()
@@ -185,7 +226,7 @@ final class BoardViewModel {
         if ambient.policy.isAmbientEnabled != record.ambientEnabled {
             ambient.policy.isAmbientEnabled = record.ambientEnabled
         }
-        let interval = TimeInterval(record.rotationMinutes * 60)
+        let interval = TimeInterval(record.rotationSeconds)
         if ambient.policy.rotationInterval != interval {
             ambient.policy.rotationInterval = interval
         }
@@ -224,6 +265,52 @@ final class BoardViewModel {
         // The cache is an optimisation; tvOS may purge it at any time and a
         // failed write must never surface to the viewer.
         try? cache.save(state)
+    }
+
+    // MARK: - Settings changed on the TV itself
+
+    /// These persist locally and take effect immediately. They are not written
+    /// back to CloudKit: a change made on one TV shouldn't silently retune
+    /// another screen elsewhere in the house, and the phone remains the place
+    /// where household-wide settings are set.
+
+    func setAmbientEnabled(_ enabled: Bool) {
+        ambient.policy.isAmbientEnabled = enabled
+        UserDefaults.standard.set(enabled, forKey: "tvAmbientEnabled")
+        if enabled { ambient.rotateSoon() }
+    }
+
+    func setRotationInterval(seconds: Int) {
+        ambient.policy.rotationInterval = TimeInterval(seconds)
+        UserDefaults.standard.set(seconds, forKey: "tvRotationSeconds")
+    }
+
+    func toggleCategory(_ category: QuoteCategory) {
+        var categories = ambient.categories
+        if categories.contains(category) {
+            categories.remove(category)
+        } else {
+            categories.insert(category)
+        }
+        ambient.categories = categories
+        UserDefaults.standard.set(categories.map(\.rawValue), forKey: "tvAmbientCategories")
+        // Show something from the new selection rather than waiting out the
+        // current interval.
+        if !categories.isEmpty { ambient.rotateSoon() }
+    }
+
+    private func restoreLocalAmbientSettings() {
+        let defaults = UserDefaults.standard
+        if let enabled = defaults.object(forKey: "tvAmbientEnabled") as? Bool {
+            ambient.policy.isAmbientEnabled = enabled
+        }
+        if let seconds = defaults.object(forKey: "tvRotationSeconds") as? Int, seconds > 0 {
+            ambient.policy.rotationInterval = TimeInterval(seconds)
+        }
+        if let raw = defaults.stringArray(forKey: "tvAmbientCategories") {
+            let restored = Set(raw.compactMap(QuoteCategory.init(rawValue:)))
+            if !restored.isEmpty { ambient.categories = restored }
+        }
     }
 
     /// Audio follows the app's lifecycle: released when backgrounded, restarted
