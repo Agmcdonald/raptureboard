@@ -319,6 +319,7 @@ public actor CloudBoardRepository: BoardRepository {
         }
         ckRecord["tileColorScheme"] = record.tileColorScheme.rawValue
         ckRecord["blankTileColor"] = record.blankTileColor?.rawValue
+        ckRecord["schedule"] = record.encodedSchedule as NSString
     }
 
     static func decode(_ ckRecord: CKRecord) -> BoardRecord? {
@@ -340,7 +341,8 @@ public actor CloudBoardRepository: BoardRepository {
             soundEnabled: (ckRecord["soundEnabled"] as? Int64).map { $0 != 0 },
             tileColorScheme: (ckRecord["tileColorScheme"] as? String)
                 .flatMap(TileColorScheme.init(rawValue:)) ?? .charcoal,
-            blankTileColor: (ckRecord["blankTileColor"] as? String).flatMap(TileColor.init(rawValue:))
+            blankTileColor: (ckRecord["blankTileColor"] as? String).flatMap(TileColor.init(rawValue:)),
+            schedule: Schedule.decode(ckRecord["schedule"] as? String)
         )
     }
 }

@@ -47,6 +47,9 @@ public struct BoardRecord: Equatable, Sendable {
     /// tiles around a message. Synced so the phone and TV agree.
     public var tileColorScheme: TileColorScheme
     public var blankTileColor: TileColor?
+    /// Transition points for the board. Empty means the board behaves exactly
+    /// as it did before scheduling existed.
+    public var schedule: Schedule
 
     /// Legacy view of the interval, rounded up so an old build never rotates
     /// faster than intended.
@@ -66,7 +69,8 @@ public struct BoardRecord: Equatable, Sendable {
         rotationSeconds: Int = 15 * 60,
         soundEnabled: Bool? = nil,
         tileColorScheme: TileColorScheme = .charcoal,
-        blankTileColor: TileColor? = nil
+        blankTileColor: TileColor? = nil,
+        schedule: Schedule = .empty
     ) {
         self.content = content
         self.revision = revision
@@ -80,6 +84,7 @@ public struct BoardRecord: Equatable, Sendable {
         self.soundEnabled = soundEnabled
         self.tileColorScheme = tileColorScheme
         self.blankTileColor = blankTileColor
+        self.schedule = schedule
     }
 
     /// Categories are stored as a JSON array string so the field stays a simple
@@ -89,6 +94,10 @@ public struct BoardRecord: Equatable, Sendable {
         guard let data = try? JSONEncoder().encode(sorted) else { return "[]" }
         return String(data: data, encoding: .utf8) ?? "[]"
     }
+
+    /// Stored as a JSON array string so the field stays a simple scalar,
+    /// matching `encodedCategories`.
+    public var encodedSchedule: String { schedule.encoded() }
 
     public static func decodeCategories(_ raw: String?) -> Set<QuoteCategory> {
         guard

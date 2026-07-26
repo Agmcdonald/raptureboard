@@ -144,6 +144,38 @@ struct BoardRecordTests {
     }
 }
 
+// MARK: Schedule round-trip
+//
+// The brief's own test snippet constructs these with `BoardRecord(content:
+// "HELLO")`, but the memberwise init has never had defaults for `revision`,
+// `updatedAt`, or `writerDeviceID` (every existing call site passes them
+// explicitly), so that literally doesn't compile. Adding a default
+// `updatedAt: Date = Date()` to fix it would violate this plan's "never use
+// Date() implicitly" constraint, so per the coordinator these three tests use
+// the file's existing private `record(...)` helper instead. The assertions
+// are unchanged from the brief.
+extension BoardRecordTests {
+
+    @Test func defaultsToAnEmptySchedule() {
+        let r = record()
+        #expect(r.schedule.isEmpty)
+    }
+
+    @Test func carriesAScheduleThroughItsEncodedForm() {
+        var r = record()
+        r.schedule = Schedule(rules: [
+            ScheduleRule(recurrence: .daily(days: .weekdays, minuteOfDay: 420),
+                         action: .show("TRASH DAY"))
+        ])
+        #expect(Schedule.decode(r.encodedSchedule) == r.schedule)
+    }
+
+    /// A record written before scheduling existed must still load.
+    @Test func treatsAMissingScheduleFieldAsEmpty() {
+        #expect(Schedule.decode(nil).isEmpty)
+    }
+}
+
 struct InstallIdentityTests {
 
     private func freshDefaults() -> UserDefaults {

@@ -27,6 +27,7 @@ and no query-before-update race.
 | `soundEnabled` | Int64 | — | Optional. Absent means the TV keeps its local preference. |
 | `tileColorScheme` | String | — | `charcoal`, `randomPerTile`, or `randomPerMessage`. |
 | `blankTileColor` | String | — | Optional fixed colour for the empty tiles around a message. Absent keeps them charcoal. |
+| `schedule` | String | — | JSON array of schedule rules. Absent or unparseable means no schedule, which is a no-op. Decoded per rule so an unknown action type costs one rule, not the whole schedule. |
 
 `animationStyle` from the original design is intentionally **not** created yet —
 adding an unused field to a production schema is harder to remove than to add.
@@ -94,6 +95,8 @@ any TestFlight build:
 
 1. Run both apps against development until every field above exists in the
    CloudKit Console (`Development` → `Schema` → `Record Types` → `Board`).
+   This includes `schedule`: it must exist in Production before any build
+   carrying it ships, or the TV cannot read a phone's schedule writes back.
 2. CloudKit Console → **Deploy Schema Changes** → review the diff → deploy to
    Production.
 3. Verify in `Production` → `Schema` that `Board`, `BoardZone` and all fields
