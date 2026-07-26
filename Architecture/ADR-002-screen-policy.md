@@ -47,6 +47,7 @@ sleeping mid-session, and OLED burn-in from a long-static, high-contrast grid.
 | Cap peak white | Partly | The ivory glyph is `#F2E9D8`, not pure white, which already helps. Could be capped further if a panel proves sensitive. |
 | Long-idle blackout | **Not shipped** | After several hours untouched, fade to black entirely. Effective, but it converts an ambient display into a blank screen, which is the opposite of the product. Better handled by the TV's own sleep timer. |
 | Periodic full-board reflip | **Not shipped** | Flipping every tile exercises pixels, but it makes noise and motion for no informational reason. Rotation already achieves this where it matters. |
+| Colouring the unused tiles | **Shipped** (off by default) | Silently flips a scattering of the empty tiles to colour every 45 s, moving the load on exactly the pixels most at risk of holding one value for days. Deliberately makes **no sound** — the click means the board is telling you something, and decoration that clicked would make the audio meaningless — and deliberately counts as **no activity**, so dimming still happens on schedule and the next quote still arrives when it was due. |
 | Vary vertical alignment between messages | **Candidate** | Cheap, and would move the text block rather than only nudging it. Worth adding if long pinned messages prove to be the risk. |
 
 The honest summary: a pinned message left on screen for days is the real risk,

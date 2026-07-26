@@ -65,7 +65,20 @@ public final class FlipTileModel {
         bottomFlapAngle = 90
     }
 
+    /// Flip to `glyph` without sounding.
+    ///
+    /// Used for decorative flips of unused tiles. The click means "the board is
+    /// telling you something"; decoration that clicked would make the audio
+    /// meaningless.
+    public func setTargetSilently(_ glyph: Character) {
+        setTarget(glyph, silent: true)
+    }
+
     public func setTarget(_ glyph: Character) {
+        setTarget(glyph, silent: false)
+    }
+
+    private func setTarget(_ glyph: Character, silent: Bool) {
         // Emoji aren't on the wheel but are legitimate tile content, so they
         // must not be flattened to blank the way an unknown glyph is.
         let destination = (wheel.glyphs.contains(glyph) || glyph.isEmojiGlyph) ? glyph : " "
@@ -75,10 +88,10 @@ public final class FlipTileModel {
         }
         target = destination
         journey?.cancel()
-        journey = Task { await run(to: destination) }
+        journey = Task { await run(to: destination, silent: silent) }
     }
 
-    private func run(to destination: Character) async {
+    private func run(to destination: Character, silent: Bool = false) async {
         // Adopt whatever the cancelled journey left visible: a glyph mid-fall
         // counts as arrived, since its top flap already covered the old one.
         if let incoming {
@@ -106,7 +119,7 @@ public final class FlipTileModel {
             try? await Task.sleep(for: .seconds(halfStepDuration))
             if Task.isCancelled { return }
 
-            onImpact?()
+            if !silent { onImpact?() }
             phase = .bottomLanding
             withAnimation(.easeOut(duration: halfStepDuration)) {
                 bottomFlapAngle = 0

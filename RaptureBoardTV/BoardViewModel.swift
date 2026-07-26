@@ -18,6 +18,10 @@ final class BoardViewModel {
     private let formatter = BoardFormatter()
     let ambient = AmbientModeController()
     private var rotationTask: Task<Void, Never>?
+    private var decorationTask: Task<Void, Never>?
+    private var decoration = BlankTileDecoration.standard
+    private var decorationStep = 0
+    private var decorationLastChange: Date?
     private var reconcileTask: Task<Void, Never>?
     private let refreshPolicy = RefreshPolicy.standard
     /// When a fetch was last *attempted* — successful or not. Debouncing on
@@ -136,6 +140,7 @@ final class BoardViewModel {
         }
         lastContentChange = Date()
         startRotation()
+        startDecoration()
         startReconciliation()
         registerForChanges()
     }
@@ -153,6 +158,49 @@ final class BoardViewModel {
                     self.showAmbient(quote)
                 }
             }
+        }
+    }
+
+    /// Decoration runs on its own clock and deliberately touches nothing else.
+    ///
+    /// It does not update `lastContentChange`, so dimming still happens on
+    /// schedule; it does not touch the rotation clock, so the next quote still
+    /// arrives when it was due; and it never runs while a real transition is in
+    /// flight, so it can't interleave with a message.
+    private func startDecoration() {
+        decorationTask?.cancel()
+        decorationTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(5))
+                guard let self else { return }
+                guard self.decoration.isEnabled else { continue }
+                guard !self.coordinator.isAnimating else { continue }
+                guard self.decoration.shouldAdvance(
+                    lastChange: self.decorationLastChange, now: Date()
+                ) else { continue }
+
+                self.decorationStep += 1
+                self.decorationLastChange = Date()
+                self.coordinator.applyDecoration(
+                    self.decoration.selection(
+                        blankIndices: self.coordinator.blankTileIndices,
+                        step: self.decorationStep
+                    )
+                )
+            }
+        }
+    }
+
+    var isDecorationEnabled: Bool { decoration.isEnabled }
+
+    func setDecorationEnabled(_ enabled: Bool) {
+        decoration.isEnabled = enabled
+        UserDefaults.standard.set(enabled, forKey: "blankTileDecoration")
+        if enabled {
+            decorationLastChange = nil
+        } else {
+            // Clear what's already on screen, still silently.
+            coordinator.applyDecoration([:])
         }
     }
 
@@ -420,6 +468,9 @@ final class BoardViewModel {
         }
         coordinator.coloring.blankTileColor = defaults.string(forKey: "blankTileColor")
             .flatMap(TileColor.init(rawValue:))
+        if let enabled = defaults.object(forKey: "blankTileDecoration") as? Bool {
+            decoration.isEnabled = enabled
+        }
         if let raw = defaults.stringArray(forKey: "tvAmbientCategories") {
             let restored = Set(raw.compactMap(QuoteCategory.init(rawValue:)))
             if !restored.isEmpty { ambient.categories = restored }

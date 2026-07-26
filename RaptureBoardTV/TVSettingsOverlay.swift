@@ -253,6 +253,27 @@ struct TVSettingsOverlay: View {
                 .buttonStyle(BoardMenuButtonStyle(isSelected: selected))
                 .accessibilityValue(selected ? "Selected" : "Not selected")
             }
+
+            Button {
+                model.setDecorationEnabled(!model.isDecorationEnabled)
+            } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Colour the empty tiles")
+                        Text("Silently flips a few unused tiles now and then. Helps protect OLED panels.")
+                            .font(.caption)
+                            .foregroundStyle(BoardPalette.glyph.opacity(0.5))
+                    }
+                    Spacer(minLength: 0)
+                    Text(model.isDecorationEnabled ? "On" : "Off")
+                        .foregroundStyle(
+                            model.isDecorationEnabled
+                                ? BoardPalette.connected : BoardPalette.glyph.opacity(0.5)
+                        )
+                }
+            }
+            .buttonStyle(BoardMenuButtonStyle(isSelected: model.isDecorationEnabled))
+            .accessibilityValue(model.isDecorationEnabled ? "On" : "Off")
         }
     }
 

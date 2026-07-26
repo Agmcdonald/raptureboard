@@ -175,6 +175,31 @@ public final class BoardTransitionCoordinator {
         }
     }
 
+    /// Colour a scattering of the unused tiles, silently.
+    ///
+    /// Deliberately bypasses the transition machinery: no wave, no concurrency
+    /// cap, no `onTransitionStart`, no `onComplete`. Decoration is not content,
+    /// so it must not announce itself, must not be persisted, and must not
+    /// disturb anything that keys off a real transition finishing.
+    ///
+    /// `currentCells` is untouched, so the content model stays clean — and
+    /// because a real transition diffs against the tiles themselves, the next
+    /// message clears any decoration on its way past.
+    public func applyDecoration(_ colors: [Int: TileColor]) {
+        for (index, tile) in tiles.enumerated() {
+            // Never decorate a tile that is carrying the message.
+            guard index < currentCells.count, currentCells[index] == " " else { continue }
+            let desired: Character = colors[index]?.chip ?? " "
+            guard tile.target != desired else { continue }
+            tile.setTargetSilently(desired)
+        }
+    }
+
+    /// The tiles the message isn't using.
+    public var blankTileIndices: [Int] {
+        currentCells.enumerated().compactMap { $0.element == " " ? $0.offset : nil }
+    }
+
     /// Derive the colour seed from the content itself, so the same message
     /// always colours the same way — including after a relaunch from cache.
     private func reseedColoring() {
