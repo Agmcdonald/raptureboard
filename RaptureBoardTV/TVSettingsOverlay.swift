@@ -12,12 +12,36 @@ struct TVSettingsOverlay: View {
     @Bindable var model: BoardViewModel
     let dismiss: () -> Void
 
+    @Namespace private var focusNamespace
+    @FocusState private var doneFocused: Bool
+
+    /// An explicit way out.
+    ///
+    /// Menu alone is not enough: at the root of a tvOS app the system treats it
+    /// as "leave the app", and it was quitting to the Home screen instead of
+    /// closing this panel. A visible Done button is unambiguous, and it takes
+    /// initial focus so the way out is the first thing under your thumb.
+    private var doneButton: some View {
+        Button {
+            dismiss()
+        } label: {
+            HStack {
+                Label("Done", systemImage: "chevron.left")
+                Spacer(minLength: 0)
+            }
+        }
+        .buttonStyle(BoardMenuButtonStyle(isSelected: true))
+        .focused($doneFocused)
+        .prefersDefaultFocus(in: focusNamespace)
+    }
+
     var body: some View {
         ZStack(alignment: .trailing) {
             Color.black.opacity(0.55).ignoresSafeArea()
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
+                    doneButton
                     statusSection
                     Divider().overlay(BoardPalette.glyph.opacity(0.15))
                     ambientSection
@@ -43,7 +67,12 @@ struct TVSettingsOverlay: View {
             .padding(.vertical, 60)
         }
         .foregroundStyle(BoardPalette.glyph)
+        // Keeps the panel's focus self-contained, which is also what lets the
+        // exit command reach this handler instead of the system.
+        .focusSection()
+        .focusScope(focusNamespace)
         .onExitCommand(perform: dismiss)
+        .onAppear { doneFocused = true }
     }
 
     // MARK: Status

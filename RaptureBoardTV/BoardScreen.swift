@@ -34,6 +34,9 @@ struct BoardScreen: View {
             // focused control with a white plate behind it.
             .buttonStyle(InvisibleFocusButtonStyle())
             .focusEffectDisabled()
+            // Unfocusable while the panel is open, so focus can't slip behind
+            // it and leave the panel unable to handle the remote.
+            .disabled(showOverlay)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(accessibilityLabel)
             .accessibilityHint("Opens board settings")
