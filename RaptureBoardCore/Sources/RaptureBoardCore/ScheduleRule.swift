@@ -36,7 +36,10 @@ public enum ScheduleAction: Equatable, Sendable, Codable {
         case "ambient":
             let raw = try container.decodeIfPresent([String].self, forKey: .categories)
             // Unknown categories drop out; the rule still means "go ambient".
-            self = .ambient(categories: raw.map { Set($0.compactMap(QuoteCategory.init(rawValue:))) })
+            let decoded = raw.map { Set($0.compactMap(QuoteCategory.init(rawValue:))) }
+            // An empty set after decoding means all categories were unknown;
+            // nil means use the configured pool, which is what we want.
+            self = .ambient(categories: decoded?.isEmpty == false ? decoded : nil)
         case "blank":
             self = .blank
         case let other:

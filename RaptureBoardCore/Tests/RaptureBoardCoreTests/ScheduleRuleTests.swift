@@ -94,4 +94,30 @@ struct ScheduleRuleTests {
         """.utf8)
         #expect(try decoder.decode(ScheduleRule.self, from: json).isEnabled)
     }
+
+    /// All categories unknown to this build means the rule still says "go
+    /// ambient" — with the configured pool, not with an empty one that would
+    /// leave the board no quotes to rotate through.
+    @Test func allUnknownCategoriesFallBackToTheConfiguredPool() throws {
+        let json = Data("""
+        {"id":"3F2504E0-4F89-11D3-9A0C-0305E82C3301",
+         "recurrence":{"kind":"daily","days":127,"minuteOfDay":420},
+         "action":{"kind":"ambient","categories":["haiku","sonnet"]},
+         "isEnabled":true}
+        """.utf8)
+        let rule = try decoder.decode(ScheduleRule.self, from: json)
+        #expect(rule.action == .ambient(categories: nil))
+    }
+
+    /// An explicitly empty list is the same statement: nothing to narrow to.
+    @Test func anEmptyCategoryListFallsBackToTheConfiguredPool() throws {
+        let json = Data("""
+        {"id":"3F2504E0-4F89-11D3-9A0C-0305E82C3301",
+         "recurrence":{"kind":"daily","days":127,"minuteOfDay":420},
+         "action":{"kind":"ambient","categories":[]},
+         "isEnabled":true}
+        """.utf8)
+        let rule = try decoder.decode(ScheduleRule.self, from: json)
+        #expect(rule.action == .ambient(categories: nil))
+    }
 }
