@@ -8,7 +8,23 @@ struct ScheduleListView: View {
 
     @Bindable var model: ComposerViewModel
     @Environment(\.dismiss) private var dismiss
-    @State private var showAddRule = false
+    @State private var editorTarget: EditorTarget?
+
+    /// What the editor sheet is presenting: a brand new rule, or an
+    /// existing one to edit in place. A single `Identifiable` target keeps
+    /// exactly one `.sheet` modifier in play, rather than two independently
+    /// tracked presentations racing each other.
+    private enum EditorTarget: Identifiable {
+        case add
+        case edit(ScheduleRule)
+
+        var id: String {
+            switch self {
+            case .add: return "add"
+            case .edit(let rule): return rule.id.uuidString
+            }
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -59,8 +75,13 @@ struct ScheduleListView: View {
             // Open showing what's actually scheduled, including anything
             // changed on the TV itself.
             .task { await model.loadSchedule() }
-            .sheet(isPresented: $showAddRule) {
-                ScheduleRuleEditorView(model: model)
+            .sheet(item: $editorTarget) { target in
+                switch target {
+                case .add:
+                    ScheduleRuleEditorView(model: model)
+                case .edit(let rule):
+                    ScheduleRuleEditorView(model: model, rule: rule)
+                }
             }
         }
         .tint(BoardPalette.primaryAction)
@@ -168,21 +189,29 @@ struct ScheduleListView: View {
 
     private func ruleRow(_ rule: ScheduleRule) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(rule.timeText)
-                    .font(.subheadline.weight(.semibold))
-                    .monospacedDigit()
-                Text(rule.dayText)
-                    .font(.caption2)
-                    .foregroundStyle(BoardPalette.glyph.opacity(0.5))
-            }
-            .frame(width: 84, alignment: .leading)
+            // Tap-to-edit is scoped to just this content, not the whole row —
+            // an `.onTapGesture` spanning the Toggle too would steal its taps,
+            // since the row's gesture and the Toggle's own control both want
+            // the same touch.
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(rule.timeText)
+                        .font(.subheadline.weight(.semibold))
+                        .monospacedDigit()
+                    Text(rule.dayText)
+                        .font(.caption2)
+                        .foregroundStyle(BoardPalette.glyph.opacity(0.5))
+                }
+                .frame(width: 84, alignment: .leading)
 
-            Text(rule.summary)
-                .font(.subheadline)
-                .foregroundStyle(BoardPalette.glyph)
-                .lineLimit(2)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                Text(rule.summary)
+                    .font(.subheadline)
+                    .foregroundStyle(BoardPalette.glyph)
+                    .lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .contentShape(Rectangle())
+            .onTapGesture { editorTarget = .edit(rule) }
 
             Toggle("", isOn: enabledBinding(for: rule))
                 .labelsHidden()
@@ -206,7 +235,7 @@ struct ScheduleListView: View {
 
     private var addRuleButton: some View {
         Button {
-            showAddRule = true
+            editorTarget = .add
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: "plus")
@@ -225,9 +254,8 @@ struct ScheduleListView: View {
     }
 }
 
-/// Local, presentation-only day/time text for rows. `DaySet.summary` doesn't
-/// exist yet (that's Task 8's job); this derives what it needs from the
-/// public `DaySet` API rather than depending on it ahead of time.
+/// Local, presentation-only time text for rows, plus a `dayText` that just
+/// forwards to `DaySet.summary`.
 private extension ScheduleRule {
     /// Minute-of-day used for sorting, independent of recurrence kind.
     var sortMinuteOfDay: Int {
@@ -254,15 +282,7 @@ private extension ScheduleRule {
         case .once:
             return "Once"
         case .daily(let days, _):
-            if days == .everyday { return "Every day" }
-            if days == .weekdays { return "Weekdays" }
-            if days == .weekends { return "Weekends" }
-            let ordered: [(DaySet, String)] = [
-                (.sunday, "Sun"), (.monday, "Mon"), (.tuesday, "Tue"), (.wednesday, "Wed"),
-                (.thursday, "Thu"), (.friday, "Fri"), (.saturday, "Sat"),
-            ]
-            let names = ordered.filter { days.contains($0.0) }.map(\.1)
-            return names.isEmpty ? "Never" : names.joined(separator: ", ")
+            return days.summary
         }
     }
 
@@ -272,45 +292,6 @@ private extension ScheduleRule {
         components.minute = minuteOfDay % 60
         let date = Calendar.current.date(from: components) ?? Date()
         return date.formatted(date: .omitted, time: .shortened)
-    }
-}
-
-// MARK: - Task 8 placeholder
-
-/// Stand-in for the rule editor. Task 8 owns the real implementation (create
-/// and edit a `ScheduleRule`, wired to `addRule`/`updateRule`); this exists
-/// only so Task 7's "Add rule" button has something to present and the
-/// screen is fully wireable and buildable on its own.
-///
-/// Replace this whole block when Task 8 lands — do not extend it.
-struct ScheduleRuleEditorView: View {
-    @Bindable var model: ComposerViewModel
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            VStack(spacing: 12) {
-                Image(systemName: "hammer")
-                    .font(.largeTitle)
-                    .foregroundStyle(BoardPalette.glyph.opacity(0.4))
-                Text("Rule editor")
-                    .font(.headline)
-                    .foregroundStyle(BoardPalette.glyph)
-                Text("Coming in Task 8.")
-                    .font(.subheadline)
-                    .foregroundStyle(BoardPalette.glyph.opacity(0.6))
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(BoardPalette.background.ignoresSafeArea())
-            .navigationTitle("New Rule")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-            }
-        }
-        .tint(BoardPalette.primaryAction)
     }
 }
 

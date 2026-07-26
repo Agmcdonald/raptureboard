@@ -36,3 +36,18 @@ struct ScheduleSummaryTests {
         #expect(rule.summary.count < 40)
     }
 }
+
+extension ScheduleSummaryTests {
+
+    @Test func describesDaySetsInPlainLanguage() {
+        #expect(DaySet.everyday.summary == "Every day")
+        #expect(DaySet.weekdays.summary == "Weekdays")
+        #expect(DaySet.weekends.summary == "Weekends")
+        #expect(DaySet([.monday, .thursday]).summary == "Mon, Thu")
+        #expect(DaySet([]).summary == "Never")
+    }
+
+    @Test func ordersDayAbbreviationsFromSunday() {
+        #expect(DaySet([.friday, .monday]).summary == "Mon, Fri")
+    }
+}

@@ -29,3 +29,19 @@ public struct DaySet: OptionSet, Sendable, Hashable, Codable {
         return contains(DaySet(rawValue: 1 << (weekday - 1)))
     }
 }
+
+extension DaySet {
+    private static let abbreviations = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+
+    /// Plain language for the schedule list.
+    public var summary: String {
+        if self == .everyday { return "Every day" }
+        if self == .weekdays { return "Weekdays" }
+        if self == .weekends { return "Weekends" }
+        if isEmpty { return "Never" }
+        return (1...7)
+            .filter { contains(weekday: $0) }
+            .map { Self.abbreviations[$0 - 1] }
+            .joined(separator: ", ")
+    }
+}
