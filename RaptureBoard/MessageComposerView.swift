@@ -52,7 +52,7 @@ struct MessageComposerView: View {
                     .foregroundStyle(BoardPalette.glyph)
                 HStack(spacing: 6) {
                     Circle()
-                        .fill(model.isConnected ? BoardPalette.connected : BoardPalette.primaryAction)
+                        .fill(model.isConnected ? BoardPalette.connectedIndicator : BoardPalette.primaryAction)
                         .frame(width: 8, height: 8)
                     Text(model.connectionLabel)
                         .font(.subheadline)
@@ -299,7 +299,7 @@ struct MessageComposerView: View {
         case .saved(let date):
             statusLabel(
                 icon: "checkmark.circle.fill",
-                tint: BoardPalette.connected,
+                tint: BoardPalette.connectedIndicator,
                 text: "Sent at \(date.formatted(date: .omitted, time: .shortened))"
             )
         case .failed(let error):

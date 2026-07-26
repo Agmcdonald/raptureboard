@@ -27,7 +27,8 @@ The mockups are directional only — the SwiftUI implementation enforces the exa
 | Tile | `#202428` | Board tile faces |
 | Glyph | `#F2E9D8` | Flap characters, warm ivory accents |
 | Primary action | `#D8753E` | Ember orange — Send button, mechanical emphasis |
-| Connected / success | `#7FA38A` | Muted sage — connection dot, saved states |
+| Connected / success | `#7FA38A` | Muted sage — fills and larger elements |
+| Connected indicator | `#5FD98D` | The same sage brought up, for elements too small to carry the muted tone (the 8pt status dot, the sent-confirmation glyph) |
 | Informational | `#6E9DAA` | Info banners, hints |
 | Warning | warm amber (see iOS concept "Low Capacity") | capacity/normalization warnings |
 

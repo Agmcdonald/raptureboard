@@ -16,6 +16,13 @@ public enum BoardPalette {
     public static let primaryAction = Color(red: 0xD8 / 255, green: 0x75 / 255, blue: 0x3E / 255)
     /// `#7FA38A` — muted sage, connected/success states only.
     public static let connected = Color(red: 0x7F / 255, green: 0xA3 / 255, blue: 0x8A / 255)
+    /// `#5FD98D` — the same sage brought up for small indicators.
+    ///
+    /// A muted colour that reads well across a toggle or an icon goes dim at
+    /// the size of an 8pt status dot, where there simply isn't enough area to
+    /// register. Same hue family, more luminance, used only where the element
+    /// is too small to carry the quieter tone.
+    public static let connectedIndicator = Color(red: 0x5F / 255, green: 0xD9 / 255, blue: 0x8D / 255)
     /// `#6E9DAA` — informational.
     public static let informational = Color(red: 0x6E / 255, green: 0x9D / 255, blue: 0xAA / 255)
 
